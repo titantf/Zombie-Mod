@@ -1,0 +1,14 @@
+# Changelog
+
+## 1.0
+
+The first open-source version of titan.tf's Zombie Mod, rewritten for today's Team Fortress 2.
+
+- **Runs on its own.** It needs SourceMod and TF2Attributes, and no other plugin from titan.tf.
+- **Settings.** Round times, marks, respawns, alphas and buildings are settings. Classes, stats, weapons and sounds are in a config file.
+- **Nothing to download.** Every sound comes with TF2.
+- **No work every frame.** The round runs on one timer that ticks once a second.
+- **Joining late.** Players who join during a round start as zombies.
+- **Bots** play both sides. Zombie bots only play classes that run at the humans.
+- **Map changes and turning it off.** The game settings from before come back.
+- **For other plugins.** Natives and forwards for the round, roles and infections.

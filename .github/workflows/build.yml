@@ -1,0 +1,42 @@
+# Build every push and pull request; each push to main publishes a release with a version tag
+# and moves the stable channel that game servers may follow. The steps live in
+# titantf/.github .github/workflows/sourcemod-plugin.yml. Rollback: set the repository variable
+# PLUGINS_STABLE_HOLD=true, then run this workflow by hand with `promote: <older tag>`.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: Release tag to make the stable channel (empty = build and release)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    needs: files
+    uses: titantf/.github/.github/workflows/sourcemod-plugin.yml@97a65f4506e4530a81f53ea6bc5b98afc51ccc1a # main
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      version: "1.0"
+      promote: ${{ inputs.promote }}
+
+  files:
+    name: Check texts and config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every text and stat group the plugin uses exists
+        run: python3 tools/check.py

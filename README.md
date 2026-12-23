@@ -1,0 +1,99 @@
+# Zombie Mod
+
+Humans against zombies for Team Fortress 2, from [titan.tf](https://titan.tf). Everyone starts as a human and builds a defence. When the setup ends, a few players turn into alpha zombies. Every human they catch joins them. The humans win if one of them is still alive when the time runs out.
+
+## How a round goes
+
+1. **Setup.** Everyone is human. Buildings are cheap, quick and upgrade with a single hit.
+2. **Alphas.** 1 to 4 random humans become alphas, depending on how many players there are. Their health grows with the number of humans.
+3. **Infection.** The first zombie hit marks a human, who bleeds and takes more damage. The next hit infects. Healing takes the mark off. A backstab infects at once, and a human who dies comes back as a zombie.
+4. **Time.** Each infection adds time and each killed zombie takes some off.
+5. **Last human.** The only one left gets much more health, damage and speed.
+6. **End.** The humans win when the time runs out. The zombies win when no human is left.
+
+It runs on any TF2 map: objectives, spawn rooms and gates are taken out of the way for the round. All nine classes work on both sides. Players who join late start as zombies. Bots play too, on maps with a navigation mesh. Players download nothing, because every sound comes with TF2.
+
+## Install
+
+You need a TF2 dedicated server with:
+
+- [SourceMod](https://www.sourcemod.net/) 1.12 or newer
+- the [TF2Attributes](https://github.com/FlaminSarge/tf2attributes) plugin
+
+Then:
+
+1. Download `zombie-mod.zip` from the [latest release](../../releases/latest).
+2. Unzip it into the server's `tf/` folder. It adds:
+   - `addons/sourcemod/plugins/zombiemod.smx`
+   - `addons/sourcemod/configs/zombiemod.cfg`
+   - `addons/sourcemod/gamedata/zombiemod.txt`
+   - `addons/sourcemod/translations/zombiemod.phrases.txt`
+3. Change the map or restart the server.
+
+An update overwrites `configs/zombiemod.cfg`, so keep a copy of your changes. Nothing from titan.tf is needed.
+
+## Settings
+
+The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `zm_enabled` | `1` | Turn Zombie Mod on or off. |
+| `zm_min_players` | `2` | Players needed to start a round. Bots count. |
+| `zm_setup_time` | `60` | Seconds the humans get to build before the zombies are let loose. |
+| `zm_time_base` | `120` | Seconds every round has. |
+| `zm_time_per_human` | `10` | Extra seconds for each human at the start. |
+| `zm_time_per_win` | `12` | Extra seconds for each round the humans already won on this map. |
+| `zm_time_max` | `600` | Longest round in seconds. |
+| `zm_time_per_infection` | `5` | Seconds added to the round when a human is infected. |
+| `zm_time_per_kill` | `1` | Seconds taken off the round when a zombie is killed. |
+| `zm_heal_per_kill` | `20` | Health a human gets for killing a zombie. |
+| `zm_mark` | `1` | 1: the first zombie hit marks a human and the second one infects. 0: the first hit infects. |
+| `zm_mark_heal` | `0.75` | Part of the full health a marked human must heal to, to lose the mark. |
+| `zm_respawn_time` | `5` | Seconds before a dead zombie comes back. |
+| `zm_respawn_near` | `0.2` | Chance that a zombie comes back where humans were a while ago. Never for alphas. |
+| `zm_respawn_near_bots` | `1.0` | The same chance for zombie bots. |
+| `zm_bot_fighters` | `1` | Zombie bots only play classes that run at the humans (no Engineer, Medic, Sniper or Spy). |
+| `zm_last_human` | `1` | Make the last human stronger. |
+| `zm_outline` | `2` | Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised. |
+| `zm_zombie_look` | `1` | Give zombies TF2's zombie skins and Halloween voices. |
+| `zm_alpha_scale` | `1.1` | Size of an alpha. |
+| `zm_alpha_min_health` | `400` | Lowest full health of an alpha. It grows with the number of humans. |
+| `zm_fast_build` | `1` | Buildings are cheap, quick and fully upgraded by a single hit during the setup. |
+| `zm_max_sentries` | `3` | Sentry guns the humans can have at one time. 0: no limit. |
+| `zm_self_damage` | `0` | Players hurt themselves with their own explosions. |
+| `zm_taunt_kills` | `0` | Taunts can kill. |
+| `zm_open_doors` | `1` | Open the doors and gates of the map for the whole round. |
+| `zm_tips` | `60` | Seconds between two tips in the chat. 0: no tips. |
+
+Classes, health, speed, stats, weapon swaps, the number of alphas and the sounds are in `addons/sourcemod/configs/zombiemod.cfg`. The plugin reads that file at every map start.
+
+While the mode runs it turns team balance, scrambling, stalemates and dropped weapons off. The values from before come back when it stops.
+
+## Commands
+
+| Command | Who | What it does |
+| --- | --- | --- |
+| `sm_zombiemod` | everyone | Explains the mode in chat. |
+| `sm_zm_infect <player> [alpha]` | slay admins | Turns a human into a zombie or an alpha. |
+| `sm_zm_time <seconds>` | admins | Adds time to the round. A minus takes it off. |
+| `sm_zm_restart` | admins | Starts a new round. |
+| `sm_zm_status` | admins | Shows the round and who is on which side. |
+
+## For other plugins
+
+[`scripting/include/zombiemod.inc`](scripting/include/zombiemod.inc) has natives to read the round and each player's role, and forwards for the setup, the alphas, infections, kills, the last human and the end of the round. Use them for rewards or stats, so this plugin can stay as it is.
+
+## Build it yourself
+
+Compile `scripting/zombiemod.sp` with `spcomp` from SourceMod 1.12, with `scripting/include` in the include path. Every push to `main` is built by GitHub Actions and published as a release.
+
+## Credits
+
+- **Zombie Mod** by myst for [titan.tf](https://titan.tf). This repo is a rewrite of that plugin.
+- **TF2Attributes** by FlaminSarge changes the stats of players. It is a plugin of its own and is not part of this repo.
+- Team Fortress 2 and its sounds and skins belong to Valve. None of those files are in this repo.
+
+## Licence
+
+GPLv3, see [LICENSE](LICENSE).

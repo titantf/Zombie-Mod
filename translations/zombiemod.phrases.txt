@@ -1,0 +1,216 @@
+"Phrases"
+{
+	"Setup"
+	{
+		"#format"	"{1:d}"
+		"en"		"Everyone is human. You have {1} seconds to find a place and build before the zombies are let loose."
+	}
+	"Released"
+	{
+		"en"		"The zombies are loose. Survive until the time runs out!"
+	}
+	"Is Alpha"
+	{
+		"#format"	"{1:N}"
+		"en"		"{1} is an alpha zombie."
+	}
+	"You Are Alpha"
+	{
+		"en"		"You are an alpha zombie. Infect the humans!"
+	}
+	"Alpha Help"
+	{
+		"en"		"You have far more health and hit harder than other zombies, but you cannot jump as high. Two hits infect a human."
+	}
+	"Infected By"
+	{
+		"#format"	"{1:N},{2:N}"
+		"en"		"{1} was infected by {2}."
+	}
+	"Infected"
+	{
+		"#format"	"{1:N}"
+		"en"		"{1} was infected."
+	}
+	"You Are Infected"
+	{
+		"en"		"You are a zombie now. Infect the other humans!"
+	}
+	"Marked"
+	{
+		"en"		"You are marked. The next hit turns you!"
+	}
+	"Marked Help"
+	{
+		"en"		"You bleed until someone heals you. Get to 75% health to lose the mark."
+	}
+	"Mark Healed"
+	{
+		"en"		"The mark is gone."
+	}
+	"Shield Broken"
+	{
+		"en"		"Your shield took the hit and is gone."
+	}
+	"Is Last Human"
+	{
+		"#format"	"{1:N}"
+		"en"		"{1} is the last human."
+	}
+	"You Are Last Human"
+	{
+		"en"		"You are the last human. You are faster and stronger now: hold on!"
+	}
+	"Humans Win"
+	{
+		"en"		"The humans survived!"
+	}
+	"Zombies Win"
+	{
+		"en"		"The zombies got everyone!"
+	}
+	"Best Zombie"
+	{
+		"#format"	"{1:N},{2:d}"
+		"en"		"Most infections: {1} with {2}."
+	}
+	"Best Human"
+	{
+		"#format"	"{1:N},{2:d}"
+		"en"		"Most zombies killed: {1} with {2}."
+	}
+	"Joined Late"
+	{
+		"en"		"This round is already running, so you start as a zombie. Next round you are human."
+	}
+	"No Team Change"
+	{
+		"en"		"Zombie Mod picks your side. You can still go to the spectators."
+	}
+	"No Suicide"
+	{
+		"en"		"Humans cannot do that while the zombies are loose."
+	}
+	"Sentry Limit"
+	{
+		"#format"	"{1:d}"
+		"en"		"The humans already have {1} sentry guns, which is the limit."
+	}
+	"Hud Waiting"
+	{
+		"#format"	"{1:d}"
+		"en"		"Waiting for {1} players"
+	}
+	"Hud Setup"
+	{
+		"#format"	"{1:d},{2:02d}"
+		"en"		"Zombies in {1}:{2}"
+	}
+	"Hud Round"
+	{
+		"#format"	"{1:d},{2:02d},{3:d},{4:d}"
+		"en"		"{1}:{2}   Humans {3}   Zombies {4}"
+	}
+	"Hud Watching"
+	{
+		"en"		"You are watching"
+	}
+	"Hud Human"
+	{
+		"en"		"Survive"
+	}
+	"Hud Marked"
+	{
+		"en"		"Marked: get healed"
+	}
+	"Hud Last Human"
+	{
+		"en"		"You are the last human"
+	}
+	"Hud Zombie"
+	{
+		"en"		"Infect the humans"
+	}
+	"Hud Alpha"
+	{
+		"en"		"Alpha: infect the humans"
+	}
+	"Help 1"
+	{
+		"en"		"Everyone starts as a human with time to build. Then a few players turn into alpha zombies."
+	}
+	"Help 2"
+	{
+		"en"		"The first zombie hit marks a human, the second one turns them. Healing removes the mark. A backstab turns a human at once."
+	}
+	"Help 3"
+	{
+		"en"		"Humans win when the time runs out. Zombies win when no human is left."
+	}
+	"Admin Infected"
+	{
+		"#format"	"{1:d}"
+		"en"		"{1} players are zombies now."
+	}
+	"Admin Time"
+	{
+		"#format"	"{1:d}"
+		"en"		"{1} seconds left."
+	}
+	"Tip 1"
+	{
+		"en"		"Humans get a little ammo back all the time, and fire and reload faster."
+	}
+	"Tip 2"
+	{
+		"en"		"During the setup, buildings are cheap and one wrench hit upgrades them."
+	}
+	"Tip 3"
+	{
+		"en"		"A marked human bleeds until they are healed. Medics and dispensers save lives."
+	}
+	"Tip 4"
+	{
+		"en"		"A Demoman's shield takes one zombie hit and then breaks."
+	}
+	"Tip 5"
+	{
+		"en"		"Zombies see humans through walls, but not a cloaked or disguised Spy."
+	}
+	"Tip 6"
+	{
+		"en"		"The last human runs, fires and reloads faster, hits harder and has more health."
+	}
+	"Tip 7"
+	{
+		"en"		"A last human Spy cannot cloak or disguise."
+	}
+	"Tip 8"
+	{
+		"en"		"Alphas are big and green. The more humans are left, the more health they have."
+	}
+	"Tip 9"
+	{
+		"en"		"Zombies jump very high and heal over time. Alphas do not jump as high."
+	}
+	"Tip 10"
+	{
+		"en"		"A zombie Spy's backstab turns a human at once."
+	}
+	"Tip 11"
+	{
+		"en"		"Every infection gives the round more time. Every dead zombie takes some off."
+	}
+	"Tip 12"
+	{
+		"en"		"Zombies heal with every hit."
+	}
+	"Tip 13"
+	{
+		"en"		"Zombies sometimes come back where humans were a while ago. Keep an eye on your back."
+	}
+	"Tip 14"
+	{
+		"en"		"Killing a zombie gives a human some health."
+	}
+}

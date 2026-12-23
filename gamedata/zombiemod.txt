@@ -1,0 +1,18 @@
+// Used only when SourceMod's own TF2 gamedata does not have the offset of RemoveWearable.
+"Games"
+{
+	"tf"
+	{
+		"Offsets"
+		{
+			// CTFPlayer::EquipWearable(CEconWearable*), the one before RemoveWearable
+			"EquipWearable"
+			{
+				"windows"	"439"
+				"windows64"	"439"
+				"linux"		"440"
+				"linux64"	"440"
+			}
+		}
+	}
+}
