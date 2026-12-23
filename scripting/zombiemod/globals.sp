@@ -29,7 +29,7 @@ int g_iHumanWins;			// Rounds the humans won on this map
 StringMap g_hStats;			// Group name, or "group class" -> ArrayList of Stat
 bool g_bGameWaiting;		// TF2's own waiting for players time
 
-const char g_sClassNames[][] =
+char g_sClassNames[][] =
 {
 	"none", "scout", "sniper", "soldier", "demoman", "medic", "heavy", "pyro", "spy", "engineer"
 };
