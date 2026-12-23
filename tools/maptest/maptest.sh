@@ -4,6 +4,8 @@
 #
 #   maptest.sh <out dir> <map>...
 #
+# MESHES=<dir> has meshes of an earlier run (<map>.nav): those maps are only played.
+# A map passes when SourceMod ran Zombie Mod for two whole rounds without an error. The script fails when one does not.
 # <out dir>/maps/<map>.nav is the mesh, <out dir>/<map>/ has the logs, <out dir>/results.jsonl one line per map.
 # A map that fails does not stop the others. The maps come from titan.tf's FastDL.
 set -euo pipefail
@@ -13,7 +15,7 @@ HERE=$(cd "$(dirname "$0")" && pwd) ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 T=/srv/tf2 SRV=/srv/tf2/server TF=/srv/tf2/server/tf
 SM=$TF/addons/sourcemod
 FIFO=/run/zm-console LOG=/var/log/srcds.log
-MESH_TIME=900 PLAY_TIME=270
+MESHES=${MESHES:-} MESH_TIME=900 PLAY_TIME=480
 mkdir -p "$OUT/maps"
 as_tf2() { runuser -u tf2 -- env HOME=$T "$@"; }
 get() { # url sha256 file
@@ -41,10 +43,11 @@ get https://sm.alliedmods.net/smdrop/1.12/sourcemod-1.12.0-git7265-linux.tar.gz 
 tar -xzf /tmp/mm.tar.gz -C $TF; tar -xzf /tmp/sm.tar.gz -C $TF
 A=https://github.com/FlaminSarge/tf2attributes/releases/download/v1.7.5.1
 get $A/tf2attributes.smx 4f0ceeaf8318c493a7430c3f8c707f5b98d6dfe931c3734262d1b2ffb88d1b4d $SM/plugins/tf2attributes.smx
-get $A/tf2.attributes.txt be6c3c62b2bda83da2c33ecde00a111572591d3386fe51e59c7f2283078dda22 $SM/gamedata/tf2.attributes.txt
+# The gamedata in the repository is newer than the release
+curl -fsSL --retry 3 -o $SM/gamedata/tf2.attributes.txt https://raw.githubusercontent.com/FlaminSarge/tf2attributes/fc91e05c429de5a743fb2a703cbb6e8921e8b547/gamedata/tf2.attributes.txt
 rm -f $SM/plugins/{nextmap,randomcycle,rockthevote,nominations,mapchooser,funvotes,basevotes}.smx
 chmod +x $SM/scripting/spcomp64
-$SM/scripting/spcomp64 "$ROOT/scripting/zombiemod.sp" -i"$ROOT/scripting/include" -i"$SM/scripting/include" -o"$SM/plugins/zombiemod.smx"
+$SM/scripting/spcomp64 "$ROOT/scripting/zombiemod.sp" -i"$ROOT/scripting/include" -i"$SM/scripting/include" -o"$SM/plugins/zombiemod.smx" -E
 cp -r "$ROOT"/{configs,gamedata,translations} $SM/
 mkdir -p $TF/cfg/sourcemod $TF/scripts/vscripts
 cp "$HERE"/*.nut $TF/scripts/vscripts/
@@ -62,6 +65,7 @@ mkfifo $FIFO; exec 9<>$FIFO
 echo "::endgroup::"
 
 send() { echo "$1" >&9; }
+smlog() { cat $SM/logs/L*.log 2>/dev/null | tr -d '\r' || true; }
 alive() { pgrep -x srcds_linux >/dev/null; }
 until_log() { # seconds, regex
 	local end=$((SECONDS + $1))
@@ -100,13 +104,18 @@ mesh() { # map
 play() { # map
 	local end
 	printf 'tf_bot_quota 16\ntf_bot_quota_mode normal\ntf_bot_join_after_player 0\ntf_bot_difficulty 1\nmp_waitingforplayers_time 5\nmp_autoteambalance 0\nmp_teams_unbalance_limit 0\n' | start "$1" || return 1
+	end=$((SECONDS + 60))
+	until smlog | grep -q 'Zombie Mod .* is on'; do
+		((SECONDS < end)) && alive || { send "meta list"; send "sm plugins list"; sleep 3; WHY="Zombie Mod did not start"; return 1; }
+		sleep 2
+	done
 	send "sv_cheats 1"; send "script_execute spawns"
 	# The game adds no bots while nobody at all is on, so the first one goes in by hand.
 	send 'tf_bot_add 1 heavyweapons blue noquota "Stand-in"'
 	end=$((SECONDS + PLAY_TIME))
 	while ((SECONDS < end)); do
 		alive || return 1
-		(($(grep -acE 'zombiemod.smx\] Round over' $LOG) >= 2)) && break
+		(($(smlog | grep -c 'Round over: .* won' || true) >= 2)) && break
 		send "script_execute players"
 		sleep 10
 	done
@@ -126,16 +135,21 @@ for MAP in "$@"; do
 	python3 "$HERE/mapinfo.py" "$TF/maps/$MAP.bsp" "$D/entities.txt" >"$D/info.json" || WHY="unreadable map"
 	if [[ $WHY == ok ]]; then
 		rm -f "$TF/maps/$MAP.nav"
-		mesh "$MAP" || WHY="no mesh"
-		stop; cp $LOG "$D/mesh.log"
+		if [[ -n $MESHES && -s $MESHES/$MAP.nav ]]; then
+			install -o tf2 -g tf2 -m 644 "$MESHES/$MAP.nav" "$TF/maps/"
+		else
+			mesh "$MAP" || WHY="no mesh"
+			stop; cp $LOG "$D/mesh.log"
+		fi
 	fi
 	MESH_TOOK=$((SECONDS - BEGAN))
 	if [[ $WHY == ok ]]; then
 		cp "$TF/maps/$MAP.nav" "$OUT/maps/"
-		cp /tmp/metamod*.vdf $TF/addons/
-		rm -f $SM/logs/errors_*.log
-		play "$MAP" || WHY="stopped while playing"
-		stop; cp $LOG "$D/play.log"
+		# The archive has them for root only, and the server is not root
+		install -o tf2 -g tf2 -m 644 /tmp/metamod*.vdf $TF/addons/
+		rm -f $SM/logs/*.log
+		play "$MAP" || { [[ $WHY != ok ]] || WHY="stopped while playing"; }
+		stop; cp $LOG "$D/play.log"; smlog >"$D/sourcemod.log"
 		cat $SM/logs/errors_*.log >"$D/errors.log" 2>/dev/null || true
 		rm -f $TF/addons/metamod*.vdf
 	fi

@@ -12,9 +12,13 @@ on:
       jobs:
         description: Split them over this many runners (1 to 4)
         default: "3"
+      meshes:
+        description: Take the meshes from this earlier run (its number in the address), empty to make them
+        default: ""
 
 permissions:
   contents: read
+  actions: read # the meshes of an earlier run
 
 jobs:
   split:
@@ -51,9 +55,18 @@ jobs:
       - name: Make the meshes and play
         env:
           MAPS: ${{ matrix.part.maps }}
+          FROM: ${{ inputs.meshes }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ -n $FROM ]]; then
+            [[ $FROM =~ ^[0-9]+$ ]] || { echo "bad run number"; exit 2; }
+            gh run download "$FROM" -R "$GITHUB_REPOSITORY" -p 'maps-*' -D "$RUNNER_TEMP/old"
+            mkdir "$RUNNER_TEMP/meshes"
+            find "$RUNNER_TEMP/old" -path '*/maps/*.nav' -exec cp {} "$RUNNER_TEMP/meshes/" ';'
+            export MESHES=$RUNNER_TEMP/meshes
+          fi
           read -ra maps <<<"$MAPS"
-          sudo --preserve-env=GITHUB_ACTIONS,GITHUB_STEP_SUMMARY bash tools/maptest/maptest.sh "$RUNNER_TEMP/out" "${maps[@]}"
+          sudo --preserve-env=GITHUB_ACTIONS,GITHUB_STEP_SUMMARY,MESHES bash tools/maptest/maptest.sh "$RUNNER_TEMP/out" "${maps[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
