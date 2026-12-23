@@ -1,0 +1,62 @@
+# Tries maps on a real TF2 server: makes the bot navigation mesh, then plays Zombie Mod with bots.
+# By hand only: each job downloads the whole game (about 14 GB). Steps: tools/maptest/maptest.sh.
+# The artifacts hold maps/<map>.nav, the logs and one result line per map.
+name: Try maps
+
+on:
+  workflow_dispatch:
+    inputs:
+      maps:
+        description: Maps on titan.tf's FastDL, without .bsp, separated by spaces
+        required: true
+      jobs:
+        description: Split them over this many runners (1 to 4)
+        default: "3"
+
+permissions:
+  contents: read
+
+jobs:
+  split:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.split.outputs.parts }}
+    steps:
+      - id: split
+        env:
+          MAPS: ${{ inputs.maps }}
+          JOBS: ${{ inputs.jobs }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'END'
+          import json, os, re
+          maps = os.environ["MAPS"].split()
+          assert maps and all(re.fullmatch(r"[A-Za-z0-9_-]+", m) for m in maps), "bad map name"
+          jobs = max(1, min(4, int(os.environ["JOBS"]), len(maps)))
+          print("parts=" + json.dumps([{"name": i + 1, "maps": " ".join(maps[i::jobs])} for i in range(jobs)]))
+          END
+
+  try:
+    needs: split
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.split.outputs.parts) }}
+    runs-on: ubuntu-22.04 # the i386 packages of the game server
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the meshes and play
+        env:
+          MAPS: ${{ matrix.part.maps }}
+        run: |
+          read -ra maps <<<"$MAPS"
+          sudo --preserve-env=GITHUB_ACTIONS,GITHUB_STEP_SUMMARY bash tools/maptest/maptest.sh "$RUNNER_TEMP/out" "${maps[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: maps-${{ matrix.part.name }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
