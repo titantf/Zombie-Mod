@@ -13,7 +13,7 @@ Humans against zombies for Team Fortress 2, from [titan.tf](https://titan.tf). E
 5. **Last human.** The only one left gets much more health, damage and speed.
 6. **End.** The humans win when the time runs out. The zombies win when no human is left.
 
-It runs on any TF2 map: objectives, spawn rooms and gates are taken out of the way for the round. All nine classes work on both sides. Players who join late start as zombies. Bots play too, on maps with a navigation mesh. Players download nothing, because every sound comes with TF2.
+It runs on any TF2 map: objectives, spawn rooms and gates are taken out of the way for the round. All nine classes work on both sides. Players who join late start as zombies. Bots play too, see [Bots](#bots). Players download nothing, because every sound comes with TF2.
 
 ## Install
 
@@ -56,6 +56,8 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_respawn_near` | `0.2` | Chance that a zombie comes back where humans were a while ago. Never for alphas. |
 | `zm_respawn_near_bots` | `1.0` | The same chance for zombie bots. |
 | `zm_bot_fighters` | `1` | Zombie bots only play classes that run at the humans (no Engineer, Medic, Sniper or Spy). |
+| `zm_bots` | `1` | Human bots spread out over the classes and their Engineers build at one place. 0: TF2's own bots. |
+| `zm_bot_engineers` | `3` | Most Engineers among the humans that bots fill up to. Never more than `zm_max_sentries`. |
 | `zm_last_human` | `1` | Make the last human stronger. |
 | `zm_outline` | `2` | Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised. |
 | `zm_zombie_look` | `1` | Give zombies TF2's zombie skins and Halloween voices. |
@@ -71,6 +73,16 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 Classes, health, speed, stats, weapon swaps, the number of alphas and the sounds are in `addons/sourcemod/configs/zombiemod.cfg`. The plugin reads that file at every map start.
 
 While the mode runs it turns team balance, scrambling, stalemates and dropped weapons off. The values from before come back when it stops.
+
+## Bots
+
+Bots walk on the map's navigation mesh (`maps/<map>.nav`). TF2 has one for most of its own maps. During the setup:
+
+- **Classes.** Real players keep the class they play. The bots fill in the rest, an Engineer and a Medic first, then a mix without stacks.
+- **A place to hold.** With real players around it is where most of them are, a quarter into the setup. Without them it is a spot with few ways in, near the human spawn and far from the zombies. It changes from round to round.
+- **Buildings.** Bot Engineers build their sentries there, facing the way the zombies come, with dispensers and teleporters next to them.
+
+On a map without a navigation mesh bots cannot walk. They still spread out over the classes, and nothing breaks. The server log says which classes were picked, where the place is, what was built and how long the humans lasted.
 
 ## Commands
 

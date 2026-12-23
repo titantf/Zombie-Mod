@@ -1,0 +1,46 @@
+# Plays Zombie Mod with bots on a real TF2 server, once with the plugin's bots and once with TF2's own, and keeps both
+# logs. The runner is the server: no players, gone when the job ends. By hand only: it downloads the whole game.
+name: Live test
+
+on:
+  workflow_dispatch:
+    inputs:
+      map:
+        description: Map, without .bsp (a zm_ or zom_ map comes from titan.tf's FastDL)
+        default: cp_badlands
+      bots:
+        description: How many bots
+        default: "24"
+      rounds:
+        description: How many rounds
+        default: "2"
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    name: zm_bots ${{ matrix.smart }}
+    runs-on: ubuntu-22.04 # it still has the 32-bit packages the server needs
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        smart: [1, 0]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Play
+        env:
+          MAP: ${{ inputs.map }}
+          BOTS: ${{ inputs.bots }}
+          ROUNDS: ${{ inputs.rounds }}
+          SMART: ${{ matrix.smart }}
+        run: sudo --preserve-env=GITHUB_ACTIONS,GITHUB_STEP_SUMMARY bash tools/live-test.sh "$MAP" "$BOTS" "$ROUNDS" "$SMART" "$RUNNER_TEMP/log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: log-${{ inputs.map }}-${{ matrix.smart }}
+          path: ${{ runner.temp }}/log
+          retention-days: 30

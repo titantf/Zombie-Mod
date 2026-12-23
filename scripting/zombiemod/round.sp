@@ -52,6 +52,7 @@ void Round_SetEnabled(bool enabled)
 		Players_Reset(client);
 	}
 	Settings_ReturnGame();
+	Bots_Clear();
 	Map_Restore();
 	if (CountPlayers() > 0)
 	{
@@ -99,6 +100,7 @@ void Round_StartSetup()
 	Round_SetState(ZMState_Setup);
 	g_iTimeLeft = g_cvSetupTime.IntValue;
 	Settings_FastBuild(g_cvFastBuild.BoolValue);
+	Bots_OnSetup();
 	int players;
 	for (int client = 1; client <= MaxClients; client++)
 	{
@@ -144,6 +146,7 @@ static void Round_Release()
 		}
 	}
 	g_iHumansAtStart = players;
+	Bots_OnRelease();
 	g_iTimeLeft = Min(g_cvTimeBase.IntValue + players * g_cvTimePerHuman.IntValue + g_iHumanWins * g_cvTimePerWin.IntValue,
 		g_cvTimeMax.IntValue);
 	g_iTimeFull = g_iTimeLeft;
@@ -242,6 +245,7 @@ public Action Timer_Tick(Handle timer)
 			g_iTimeLeft = Max(g_iTimeLeft - 1, 0);
 			Round_Countdown("round");
 			Mark_Check();
+			Bots_OnTick();
 			if (g_iTimeLeft % 4 == 0)
 			{
 				Respawn_RecordSpots();
@@ -352,6 +356,7 @@ static void Round_Check()
 static void Round_End(bool humansWon, const char[] reason)
 {
 	int survivors = CountLivingHumans();
+	Bots_OnEnd(survivors);
 	Round_SetState(ZMState_Ended);
 	if (humansWon)
 	{

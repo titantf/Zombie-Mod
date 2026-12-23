@@ -16,6 +16,8 @@ ConVar g_cvRespawnTime;
 ConVar g_cvRespawnNear;
 ConVar g_cvRespawnNearBots;
 ConVar g_cvBotFighters;
+ConVar g_cvBots;
+ConVar g_cvBotEngineers;
 ConVar g_cvLastHuman;
 ConVar g_cvOutline;
 ConVar g_cvZombieLook;
@@ -33,12 +35,14 @@ static const char g_sGameCvars[][] =
 {
 	"mp_autoteambalance", "mp_teams_unbalance_limit", "mp_scrambleteams_auto", "mp_stalemate_enable",
 	"mp_stalemate_at_timelimit", "tf_arena_use_queue", "tf_dropped_weapon_lifetime",
+	"tf_bot_keep_class_after_death",
 	"tf_cheapobjects", "tf_fastbuild", "tf_obj_upgrade_per_hit"
 };
 static const char g_sGameValues[][] =
 {
 	"0", "0", "0", "0",
 	"0", "0", "0",
+	"1",
 	"", "", ""			// Changed during the setup only
 };
 static char g_sGameBefore[sizeof(g_sGameCvars)][32];
@@ -63,6 +67,8 @@ void Settings_Create()
 	g_cvRespawnNear = CreateConVar("zm_respawn_near", "0.2", "Chance that a zombie comes back where humans were a while ago. Never for alphas.", _, true, 0.0, true, 1.0);
 	g_cvRespawnNearBots = CreateConVar("zm_respawn_near_bots", "1.0", "The same chance for zombie bots.", _, true, 0.0, true, 1.0);
 	g_cvBotFighters = CreateConVar("zm_bot_fighters", "1", "Zombie bots only play classes that run at the humans (no Engineer, Medic, Sniper or Spy).", _, true, 0.0, true, 1.0);
+	g_cvBots = CreateConVar("zm_bots", "1", "Human bots spread out over the classes and their Engineers build at one place. 0: TF2's own bots.", _, true, 0.0, true, 1.0);
+	g_cvBotEngineers = CreateConVar("zm_bot_engineers", "3", "Most Engineers among the humans that bots fill up to. Never more than zm_max_sentries.", _, true, 0.0);
 	g_cvLastHuman = CreateConVar("zm_last_human", "1", "Make the last human stronger.", _, true, 0.0, true, 1.0);
 	g_cvOutline = CreateConVar("zm_outline", "2", "Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised.", _, true, 0.0, true, 2.0);
 	g_cvZombieLook = CreateConVar("zm_zombie_look", "1", "Give zombies TF2's zombie skins and Halloween voices.", _, true, 0.0, true, 1.0);

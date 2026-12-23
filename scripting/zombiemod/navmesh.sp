@@ -1,0 +1,367 @@
+// The map's navigation mesh (maps/<map>.nav), the same file TF2's own bots walk on. SourceMod
+// has no functions for it, so this file reads it: walkable areas, and which ones connect.
+// Everything here only runs when a map or a round starts.
+
+#define NAV_MAX_AREAS 12000
+#define NAV_MAX_LINKS 90000
+#define NAV_MAX_ID 65536
+#define NAV_NONE -1
+#define NAV_FAR 9999999.0
+
+enum
+{
+	NavField_Humans,		// Walking distance from where humans spawn
+	NavField_Zombies,		// Walking distance from where zombies spawn
+	NavField_Near,			// Walking distance from one place, for a closer look at it
+	NAV_FIELDS
+}
+
+static int g_iAreas;
+static int g_iLinks;
+static float g_fCornerA[NAV_MAX_AREAS][3];		// Lowest x and y
+static float g_fCornerB[NAV_MAX_AREAS][3];		// Highest x and y
+static int g_iFirstLink[NAV_MAX_AREAS + 1];
+static int g_iLinkTo[NAV_MAX_LINKS];
+static int g_iAreaOfId[NAV_MAX_ID];
+
+static float g_fCost[NAV_FIELDS][NAV_MAX_AREAS];
+static int g_iFrom[NAV_FIELDS][NAV_MAX_AREAS];	// The area before this one on the shortest way
+
+static int g_iHeap;
+static int g_iHeapArea[NAV_MAX_LINKS];
+static float g_fHeapCost[NAV_MAX_LINKS];
+
+int Nav_Count()
+{
+	return g_iAreas;
+}
+
+void Nav_Forget()
+{
+	g_iAreas = 0;
+	g_iLinks = 0;
+}
+
+// False when the map has no mesh, or one this file cannot read. The reason is for the log.
+bool Nav_Load(char[] reason, int length)
+{
+	Nav_Forget();
+	char path[PLATFORM_MAX_PATH];
+	GetCurrentMap(path, sizeof(path));
+	Format(path, sizeof(path), "maps/%s.nav", path);
+	File file = OpenFile(path, "rb", true, "GAME");
+	if (file == null)
+	{
+		strcopy(reason, length, "this map has none");
+		return false;
+	}
+	bool good = Nav_Read(file, reason, length);
+	delete file;
+	if (!good)
+	{
+		Nav_Forget();
+		return false;
+	}
+	Nav_ResolveLinks();
+	return true;
+}
+
+static bool Nav_Read(File file, char[] reason, int length)
+{
+	int magic, version, subVersion, count, value;
+	if (!file.ReadInt32(magic) || magic != view_as<int>(0xFEEDFACE) || !file.ReadInt32(version))
+	{
+		strcopy(reason, length, "the file is not a mesh");
+		return false;
+	}
+	if (version < 9 || version > 16)
+	{
+		FormatEx(reason, length, "its version %d is unknown", version);
+		return false;
+	}
+	if (version >= 10)
+	{
+		file.ReadInt32(subVersion);
+	}
+	file.Seek(version >= 14 ? 5 : 4, SEEK_CUR);		// Size of the map file, analyzed or not
+	file.ReadUint16(count);							// Names of places
+	for (int i = 0; i < count; i++)
+	{
+		file.ReadUint16(value);
+		file.Seek(value, SEEK_CUR);
+	}
+	if (version > 11)
+	{
+		file.Seek(1, SEEK_CUR);
+	}
+	if (!file.ReadInt32(count) || count < 1 || count > NAV_MAX_AREAS)
+	{
+		FormatEx(reason, length, "it has %d areas", count);
+		return false;
+	}
+	for (int i = 0; i < NAV_MAX_ID; i++)
+	{
+		g_iAreaOfId[i] = NAV_NONE;
+	}
+	for (int area = 0; area < count; area++)
+	{
+		if (!Nav_ReadArea(file, area, version, subVersion))
+		{
+			FormatEx(reason, length, "area %d of %d is broken", area + 1, count);
+			return false;
+		}
+	}
+	g_iFirstLink[count] = g_iLinks;
+	g_iAreas = count;
+	return true;
+}
+
+static bool Nav_ReadArea(File file, int area, int version, int subVersion)
+{
+	int id, count, spots;
+	if (!file.ReadInt32(id) || id < 0 || id >= NAV_MAX_ID)
+	{
+		return false;
+	}
+	g_iAreaOfId[id] = area;
+	file.Seek(version >= 13 ? 4 : 2, SEEK_CUR);		// Attributes
+	float corners[8];
+	if (file.Read(corners, sizeof(corners), 4) != sizeof(corners))
+	{
+		return false;
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		g_fCornerA[area][i] = corners[i];
+		g_fCornerB[area][i] = corners[i + 3];
+	}
+	g_iFirstLink[area] = g_iLinks;
+	for (int direction = 0; direction < 4; direction++)
+	{
+		if (!file.ReadInt32(count) || count < 0 || g_iLinks + count > NAV_MAX_LINKS)
+		{
+			return false;
+		}
+		for (int i = 0; i < count; i++)
+		{
+			file.ReadInt32(g_iLinkTo[g_iLinks++]);
+		}
+	}
+	file.ReadUint8(count);							// Hiding spots
+	file.Seek(count * 17, SEEK_CUR);
+	if (version < 15)
+	{
+		file.ReadUint8(count);						// Approach areas
+		file.Seek(count * 14, SEEK_CUR);
+	}
+	if (!file.ReadInt32(count) || count < 0)		// Encounter paths
+	{
+		return false;
+	}
+	for (int i = 0; i < count; i++)
+	{
+		file.Seek(10, SEEK_CUR);
+		if (!file.ReadUint8(spots))
+		{
+			return false;
+		}
+		file.Seek(spots * 5, SEEK_CUR);
+	}
+	file.Seek(2, SEEK_CUR);							// Place
+	for (int i = 0; i < 2; i++)						// Ladders up and down: TF2 has none
+	{
+		if (!file.ReadInt32(count) || count < 0)
+		{
+			return false;
+		}
+		file.Seek(count * 4, SEEK_CUR);
+	}
+	file.Seek(version >= 11 ? 24 : 8, SEEK_CUR);	// Earliest arrival of both teams, light
+	if (version >= 16)
+	{
+		if (!file.ReadInt32(count) || count < 0)	// Areas in sight
+		{
+			return false;
+		}
+		file.Seek(count * 5 + 4, SEEK_CUR);
+	}
+	if (subVersion >= 2)
+	{
+		file.Seek(4, SEEK_CUR);						// TF2's own attributes
+	}
+	return true;
+}
+
+// The file names its areas by number. From here on a link is a place in the lists above.
+static void Nav_ResolveLinks()
+{
+	int kept;
+	for (int area = 0; area < g_iAreas; area++)
+	{
+		int first = g_iFirstLink[area];
+		g_iFirstLink[area] = kept;
+		for (int link = first; link < g_iFirstLink[area + 1]; link++)
+		{
+			int id = g_iLinkTo[link];
+			int to = id >= 0 && id < NAV_MAX_ID ? g_iAreaOfId[id] : NAV_NONE;
+			if (to != NAV_NONE && to != area)
+			{
+				g_iLinkTo[kept++] = to;
+			}
+		}
+	}
+	g_iFirstLink[g_iAreas] = kept;
+	g_iLinks = kept;
+}
+
+void Nav_Center(int area, float center[3])
+{
+	for (int i = 0; i < 3; i++)
+	{
+		center[i] = (g_fCornerA[area][i] + g_fCornerB[area][i]) * 0.5;
+	}
+}
+
+void Nav_Size(int area, float &x, float &y)
+{
+	x = g_fCornerB[area][0] - g_fCornerA[area][0];
+	y = g_fCornerB[area][1] - g_fCornerA[area][1];
+}
+
+int Nav_FirstLink(int area)
+{
+	return g_iFirstLink[area];
+}
+
+int Nav_LinkTo(int link)
+{
+	return g_iLinkTo[link];
+}
+
+float Nav_Cost(int field, int area)
+{
+	return g_fCost[field][area];
+}
+
+int Nav_From(int field, int area)
+{
+	return g_iFrom[field][area];
+}
+
+// The area a place is on, or the closest one within the reach.
+int Nav_Nearest(const float origin[3], float reach = 300.0)
+{
+	int best = NAV_NONE;
+	float bestDistance = reach;
+	for (int area = 0; area < g_iAreas; area++)
+	{
+		float place[3];
+		for (int i = 0; i < 2; i++)
+		{
+			place[i] = origin[i];
+			if (place[i] < g_fCornerA[area][i])
+			{
+				place[i] = g_fCornerA[area][i];
+			}
+			else if (place[i] > g_fCornerB[area][i])
+			{
+				place[i] = g_fCornerB[area][i];
+			}
+		}
+		place[2] = (g_fCornerA[area][2] + g_fCornerB[area][2]) * 0.5;
+		float distance = GetVectorDistance(origin, place);
+		if (distance < bestDistance)
+		{
+			bestDistance = distance;
+			best = area;
+		}
+	}
+	return best;
+}
+
+// Fills a field: how far every area is to walk from the closest of the starts.
+void Nav_Flood(int field, const int[] starts, int count, float limit = NAV_FAR)
+{
+	for (int area = 0; area < g_iAreas; area++)
+	{
+		g_fCost[field][area] = NAV_FAR;
+		g_iFrom[field][area] = NAV_NONE;
+	}
+	g_iHeap = 0;
+	for (int i = 0; i < count; i++)
+	{
+		g_fCost[field][starts[i]] = 0.0;
+		Heap_Push(starts[i], 0.0);
+	}
+	while (g_iHeap > 0)
+	{
+		float cost;
+		int area = Heap_Pop(cost);
+		if (cost > g_fCost[field][area])
+		{
+			continue;		// A shorter way came up since
+		}
+		float center[3];
+		Nav_Center(area, center);
+		for (int link = g_iFirstLink[area]; link < g_iFirstLink[area + 1]; link++)
+		{
+			int to = g_iLinkTo[link];
+			float next[3];
+			Nav_Center(to, next);
+			float total = cost + GetVectorDistance(center, next);
+			if (total < g_fCost[field][to] && total <= limit && g_iHeap < NAV_MAX_LINKS)
+			{
+				g_fCost[field][to] = total;
+				g_iFrom[field][to] = area;
+				Heap_Push(to, total);
+			}
+		}
+	}
+}
+
+// A binary heap: the cheapest area is always the first one.
+static void Heap_Push(int area, float cost)
+{
+	int slot = g_iHeap++;
+	while (slot > 0)
+	{
+		int parent = (slot - 1) / 2;
+		if (g_fHeapCost[parent] <= cost)
+		{
+			break;
+		}
+		g_fHeapCost[slot] = g_fHeapCost[parent];
+		g_iHeapArea[slot] = g_iHeapArea[parent];
+		slot = parent;
+	}
+	g_fHeapCost[slot] = cost;
+	g_iHeapArea[slot] = area;
+}
+
+static int Heap_Pop(float &cost)
+{
+	int area = g_iHeapArea[0];
+	cost = g_fHeapCost[0];
+	g_iHeap--;
+	int last = g_iHeapArea[g_iHeap];
+	float lastCost = g_fHeapCost[g_iHeap];
+	int slot;
+	while (slot * 2 + 1 < g_iHeap)
+	{
+		int child = slot * 2 + 1;
+		if (child + 1 < g_iHeap && g_fHeapCost[child + 1] < g_fHeapCost[child])
+		{
+			child++;
+		}
+		if (g_fHeapCost[child] >= lastCost)
+		{
+			break;
+		}
+		g_fHeapCost[slot] = g_fHeapCost[child];
+		g_iHeapArea[slot] = g_iHeapArea[child];
+		slot = child;
+	}
+	g_fHeapCost[slot] = lastCost;
+	g_iHeapArea[slot] = last;
+	return area;
+}

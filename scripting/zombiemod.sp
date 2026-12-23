@@ -40,6 +40,8 @@
 #include "zombiemod/infect.sp"
 #include "zombiemod/damage.sp"
 #include "zombiemod/hud.sp"
+#include "zombiemod/navmesh.sp"
+#include "zombiemod/bots.sp"
 #include "zombiemod/round.sp"
 #include "zombiemod/players.sp"
 #include "zombiemod/commands.sp"
@@ -85,6 +87,7 @@ public void OnPluginStart()
 public void OnMapStart()
 {
 	Round_OnMapStart();
+	Bots_OnMapStart();
 }
 
 public void OnConfigsExecuted()

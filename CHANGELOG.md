@@ -1,5 +1,11 @@
 # Changelog
 
+## Bots that know the mode
+
+- Human bots spread out over the classes around what real players play, with an Engineer and a Medic first.
+- They choose a place to hold and their Engineers build there during the setup.
+- New settings: `zm_bots` and `zm_bot_engineers`.
+
 ## 1.0
 
 The first open-source version of titan.tf's Zombie Mod, rewritten for today's Team Fortress 2.
