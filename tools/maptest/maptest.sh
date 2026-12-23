@@ -15,7 +15,7 @@ HERE=$(cd "$(dirname "$0")" && pwd) ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 T=/srv/tf2 SRV=/srv/tf2/server TF=/srv/tf2/server/tf
 SM=$TF/addons/sourcemod
 FIFO=/run/zm-console LOG=/var/log/srcds.log
-MESHES=${MESHES:-} MESH_TIME=900 PLAY_TIME=480
+MESHES=${MESHES:-} MESH_TIME=480 PLAY_TIME=480
 mkdir -p "$OUT/maps"
 as_tf2() { runuser -u tf2 -- env HOME=$T "$@"; }
 get() { # url sha256 file
@@ -91,10 +91,10 @@ stop() {
 	while read -r -t 0.1 -u 9 _; do :; done  # commands nobody read
 }
 
-mesh() { # map
+mesh() { # map, 1 to skip the sight lines: hours of work on a big map, and only snipers and sentries use them
 	local end
 	echo 'tf_bot_quota 0' | start "$1" || return 1
-	send "sv_cheats 1"; send "script_execute navstart"; sleep 2; send "nav_quicksave 0"; send "nav_generate"
+	send "sv_cheats 1"; send "script_execute navstart"; sleep 2; send "nav_quicksave $2"; send "nav_generate"
 	end=$((SECONDS + MESH_TIME))
 	while [[ ! -s $TF/maps/$1.nav ]] && ((SECONDS < end)); do alive || return 1; sleep 3; done
 	sleep 5
@@ -102,20 +102,22 @@ mesh() { # map
 }
 
 play() { # map
-	local end
+	local end LOOKED=0
 	printf 'tf_bot_quota 16\ntf_bot_quota_mode normal\ntf_bot_join_after_player 0\ntf_bot_difficulty 1\nmp_waitingforplayers_time 5\nmp_autoteambalance 0\nmp_teams_unbalance_limit 0\n' | start "$1" || return 1
 	end=$((SECONDS + 60))
 	until smlog | grep -q 'Zombie Mod .* is on'; do
 		((SECONDS < end)) && alive || { send "meta list"; send "sm plugins list"; sleep 3; WHY="Zombie Mod did not start"; return 1; }
 		sleep 2
 	done
-	send "sv_cheats 1"; send "script_execute spawns"
+	send "sv_cheats 1"
 	# The game adds no bots while nobody at all is on, so the first one goes in by hand.
 	send 'tf_bot_add 1 heavyweapons blue noquota "Stand-in"'
 	end=$((SECONDS + PLAY_TIME))
 	while ((SECONDS < end)); do
 		alive || return 1
 		(($(smlog | grep -c 'Round over: .* won' || true) >= 2)) && break
+		# Once the gates are open: is there a way between the spawns?
+		((LOOKED)) || ! smlog | grep -q 'Infected:' || { send "script_execute spawns"; LOOKED=1; }
 		send "script_execute players"
 		sleep 10
 	done
@@ -138,7 +140,7 @@ for MAP in "$@"; do
 		if [[ -n $MESHES && -s $MESHES/$MAP.nav ]]; then
 			install -o tf2 -g tf2 -m 644 "$MESHES/$MAP.nav" "$TF/maps/"
 		else
-			mesh "$MAP" || WHY="no mesh"
+			mesh "$MAP" 0 || { stop; rm -f "$TF/maps/$MAP.nav"; mesh "$MAP" 1; } || WHY="no mesh"
 			stop; cp $LOG "$D/mesh.log"
 		fi
 	fi
