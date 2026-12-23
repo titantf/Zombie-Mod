@@ -495,7 +495,7 @@ static bool Bots_IsClear(int hold, float origin[3])
 	to = origin;
 	from[2] += 50.0;
 	to[2] -= 100.0;
-	TR_TraceRayFilter(from, to, MASK_PLAYERSOLID, RayType_EndPoint, Trace_NoPlayers);
+	TR_TraceRayFilter(from, to, MASK_PLAYERSOLID, RayType_EndPoint, Bots_TraceWorld);
 	if (!TR_DidHit())
 	{
 		return false;
@@ -508,7 +508,7 @@ static bool Bots_IsClear(int hold, float origin[3])
 	}
 	from = origin;
 	from[2] += 10.0;
-	TR_TraceHullFilter(from, from, mins, maxs, MASK_PLAYERSOLID, Trace_NoPlayers);
+	TR_TraceHullFilter(from, from, mins, maxs, MASK_PLAYERSOLID, Bots_TraceWorld);
 	if (TR_DidHit())
 	{
 		return false;
@@ -517,11 +517,11 @@ static bool Bots_IsClear(int hold, float origin[3])
 	Nav_Center(hold, to);
 	from[2] += 50.0;
 	to[2] += 60.0;
-	TR_TraceRayFilter(from, to, MASK_SOLID, RayType_EndPoint, Trace_NoPlayers);
+	TR_TraceRayFilter(from, to, MASK_SOLID, RayType_EndPoint, Bots_TraceWorld);
 	return !TR_DidHit();
 }
 
-public bool Trace_NoPlayers(int entity, int mask)
+public bool Bots_TraceWorld(int entity, int mask)
 {
 	return entity == 0 || entity > MaxClients;
 }
