@@ -1,7 +1,11 @@
 // How zombies, alphas and humans look: zombie skins, size, color and outlines.
 
-// The voodoo-cursed soul of each class: the item that carries TF2's zombie skin.
-static const int g_iSouls[] = { 0, 5617, 5625, 5618, 5620, 5622, 5619, 5624, 5623, 5621 };
+// The zombie skins have holes. The model of TF2's Voodoo-Cursed Souls fills them with flesh and bones.
+// The item itself only works at Halloween and at full moon: the game takes it off at any other time.
+static char g_sFlesh[][] =
+{
+	"", "scout", "sniper", "soldier", "demo", "medic", "heavy", "pyro", "spy", "engineer"
+};
 
 static Handle g_hEquipWearable;
 
@@ -36,6 +40,21 @@ void Look_Init()
 	g_hEquipWearable = EndPrepSDKCall();
 }
 
+void Look_OnMapStart()
+{
+	char model[PLATFORM_MAX_PATH];
+	for (int class = 1; class < sizeof(g_sFlesh); class++)
+	{
+		Look_FleshModel(class, model, sizeof(model));
+		PrecacheModel(model);
+	}
+}
+
+static void Look_FleshModel(int class, char[] model, int length)
+{
+	FormatEx(model, length, "models/player/items/%s/%s_zombie.mdl", g_sFlesh[class], g_sFlesh[class]);
+}
+
 void Look_Apply(int client)
 {
 	Look_Clear(client);
@@ -48,6 +67,11 @@ void Look_Apply(int client)
 		if (g_Player[client].role == ZMRole_Alpha)
 		{
 			SetEntityRenderColor(client, 120, 255, 120, 255);
+			int flesh = Look_Flesh(client);
+			if (flesh != -1)
+			{
+				SetEntityRenderColor(flesh, 120, 255, 120, 255);
+			}
 			Look_Resize(client, g_cvAlphaScale.FloatValue);
 		}
 	}
@@ -56,17 +80,25 @@ void Look_Apply(int client)
 
 void Look_Clear(int client)
 {
-	int soul = EntRefToEntIndex(g_Player[client].soul);
-	g_Player[client].soul = 0;
-	if (soul > MaxClients)
+	int flesh = Look_Flesh(client);
+	g_Player[client].flesh = 0;
+	if (flesh != -1)
 	{
-		TF2_RemoveWearable(client, soul);
+		TF2_RemoveWearable(client, flesh);
+		SetEntProp(client, Prop_Send, "m_iPlayerSkinOverride", 0);
 	}
 	SetEntProp(client, Prop_Send, "m_bForcedSkin", 0);
 	SetEntProp(client, Prop_Send, "m_nForcedSkin", 0);
 	SetEntProp(client, Prop_Send, "m_bGlowEnabled", 0);
 	SetEntPropFloat(client, Prop_Send, "m_flModelScale", 1.0);
 	SetEntityRenderColor(client, 255, 255, 255, 255);
+}
+
+// The flesh this player wears, or -1.
+int Look_Flesh(int client)
+{
+	int flesh = EntRefToEntIndex(g_Player[client].flesh);
+	return flesh > MaxClients ? flesh : -1;
 }
 
 static void Look_Zombie(int client)
@@ -76,21 +108,21 @@ static void Look_Zombie(int client)
 	{
 		return;
 	}
-	int soul = CreateEntityByName("tf_wearable");
-	if (soul == -1)
+	int flesh = CreateEntityByName("tf_wearable");
+	if (flesh == -1)
 	{
 		return;
 	}
-	SetEntProp(soul, Prop_Send, "m_iItemDefinitionIndex", g_iSouls[view_as<int>(class)]);
-	SetEntProp(soul, Prop_Send, "m_bInitialized", 1);
-	SetEntProp(soul, Prop_Send, "m_iEntityQuality", 13);
-	SetEntProp(soul, Prop_Send, "m_iEntityLevel", 1);
-	DispatchSpawn(soul);
-	SetEntProp(soul, Prop_Send, "m_bValidatedAttachedEntity", 1);
-	SDKCall(g_hEquipWearable, client, soul);
-	g_Player[client].soul = EntIndexToEntRef(soul);
+	char model[PLATFORM_MAX_PATH];
+	Look_FleshModel(view_as<int>(class), model, sizeof(model));
+	DispatchSpawn(flesh);
+	SetEntityModel(flesh, model);
+	SetEntProp(flesh, Prop_Send, "m_bValidatedAttachedEntity", 1);
+	SDKCall(g_hEquipWearable, client, flesh);	// Ties it to the bones of the player, and later to those of the body
+	g_Player[client].flesh = EntIndexToEntRef(flesh);
 	SetEntProp(client, Prop_Send, "m_bForcedSkin", 1);
-	SetEntProp(client, Prop_Send, "m_nForcedSkin", class == TFClass_Spy ? 22 : 4);
+	SetEntProp(client, Prop_Send, "m_nForcedSkin", (class == TFClass_Spy ? 22 : 4) + GetClientTeam(client) - TEAM_ZOMBIE);
+	SetEntProp(client, Prop_Send, "m_iPlayerSkinOverride", 1);	// What gives the dead body its zombie skin
 }
 
 // A bigger body can get stuck in a wall or under a ceiling. Then it keeps its size.

@@ -60,7 +60,9 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_bot_engineers` | `3` | Most Engineers among the humans that bots fill up to. Never more than `zm_max_sentries`. |
 | `zm_last_human` | `1` | Make the last human stronger. |
 | `zm_outline` | `2` | Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised. |
-| `zm_zombie_look` | `1` | Give zombies TF2's zombie skins and Halloween voices. |
+| `zm_zombie_look` | `1` | Give zombies TF2's zombie skins with flesh and bones, and Halloween voices. |
+| `zm_zombie_gibs` | `1` | Explosions break zombies apart. |
+| `zm_zombie_heads` | `1` | Headshots take the head off a zombie. |
 | `zm_alpha_scale` | `1.1` | Size of an alpha. |
 | `zm_alpha_min_health` | `400` | Lowest full health of an alpha. It grows with the number of humans. |
 | `zm_fast_build` | `1` | Buildings are cheap, quick and fully upgraded by a single hit during the setup. |

@@ -32,6 +32,7 @@
 #include "zombiemod/api.sp"
 #include "zombiemod/map.sp"
 #include "zombiemod/look.sp"
+#include "zombiemod/death.sp"
 #include "zombiemod/buildings.sp"
 #include "zombiemod/weapons.sp"
 #include "zombiemod/classes.sp"
@@ -87,6 +88,7 @@ public void OnPluginStart()
 
 public void OnMapStart()
 {
+	Look_OnMapStart();
 	Round_OnMapStart();
 	Bots_OnMapStart();
 }

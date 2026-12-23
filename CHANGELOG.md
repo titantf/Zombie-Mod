@@ -1,5 +1,12 @@
 # Changelog
 
+## Zombie bodies
+
+- Zombies have the flesh and bones that fill the holes in TF2's zombie skins, all year. Before, the game took them off outside Halloween and full moons.
+- Dead zombies stay zombies: the body keeps its skin and flesh and falls the way the last hit pushed it.
+- Headshots take the head off, and explosions break the body apart.
+- New settings: `zm_zombie_gibs` and `zm_zombie_heads`.
+
 ## Bots that know the mode
 
 - Human bots spread out over the classes around what real players play, with an Engineer and a Medic first.

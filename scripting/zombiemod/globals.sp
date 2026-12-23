@@ -14,7 +14,7 @@ enum struct PlayerData
 	bool infecting;			// Turns into a zombie in the next frame
 	bool applying;			// Gets its class set-up in the next frame
 	Handle respawnTimer;
-	int soul;				// Entity reference of the zombie skin item
+	int flesh;				// Entity reference of the flesh in the holes of the zombie skin
 	int infections;
 	int kills;
 }

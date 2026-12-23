@@ -131,8 +131,13 @@ static bool Damage_IsTaunt(int damagecustom)
 	return false;
 }
 
-public void Damage_OnTakePost(int victim, int attacker, int inflictor, float damage, int damagetype)
+public void Damage_OnTakePost(int victim, int attacker, int inflictor, float damage, int damagetype, int weapon,
+	const float damageForce[3], const float damagePosition[3], int damagecustom)
 {
+	if (g_State != ZMState_Off && !IsPlayerAlive(victim))
+	{
+		Death_Body(victim, damagetype, damagecustom);
+	}
 	if (g_State == ZMState_Running && damage > 0.0 && g_Player[victim].role == ZMRole_Alpha && IsPlaying(attacker) && IsHuman(attacker))
 	{
 		Api_Call(g_hOnAlphaDamaged, victim, attacker, damage, 3);

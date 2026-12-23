@@ -62,6 +62,11 @@ static void Class_ApplyStats(int client)
 	Class_AddGroup(client, group, class, speed);
 	Class_Add(client, "move speed bonus", speed);
 	Class_Add(client, "max health additive bonus", float(health - Config_GameHealth(class)));
+	if (g_cvZombieLook.BoolValue)
+	{
+		// Players only see dead zombies as zombies with the eyes TF2 gives everyone at Halloween
+		Class_Add(client, "vision opt in flags", 2.0);
+	}
 	if (zombie && g_cvZombieLook.BoolValue)
 	{
 		Class_Add(client, "player skin override", 1.0);

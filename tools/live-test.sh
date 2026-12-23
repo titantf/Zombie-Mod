@@ -52,6 +52,7 @@ get https://github.com/FlaminSarge/tf2attributes/releases/download/v1.7.5.1/tf2a
 curl -fsSL --retry 3 -o $SM/gamedata/tf2.attributes.txt https://raw.githubusercontent.com/FlaminSarge/tf2attributes/fc91e05c429de5a743fb2a703cbb6e8921e8b547/gamedata/tf2.attributes.txt
 chmod +x $SM/scripting/spcomp64
 $SM/scripting/spcomp64 "$ROOT/scripting/zombiemod.sp" -i"$ROOT/scripting/include" -i"$SM/scripting/include" -o$SM/plugins/zombiemod.smx -E || die "the plugin does not compile"
+$SM/scripting/spcomp64 "$ROOT/tools/looktest.sp" -i"$SM/scripting/include" -o$SM/plugins/looktest.smx -E || die "the look test does not compile"
 cp "$ROOT/configs/zombiemod.cfg" $SM/configs/
 cp "$ROOT/gamedata/zombiemod.txt" $SM/gamedata/
 cp "$ROOT/translations/zombiemod.phrases.txt" $SM/translations/
@@ -99,15 +100,23 @@ say "what happened"
 smlog | grep -E '\[zombiemod' | grep -vE 'Late join' | cut -c1-260 || true
 # The stats command: CPU, in, out, uptime, map changes, FPS, players, connects
 FPS=$(tr -d '\r' <$LOG | awk 'NF >= 7 && $1 ~ /^[0-9.]+$/ && $6 ~ /^[0-9.]+$/ && $7 >= 10 { n++; s += $6; if (!m || $6 < m) m = $6; c += $1 } END { if (n) printf "%.1f on average, %.1f at the lowest, CPU %.0f%%, %d samples", s / n, m, c / n, n }')
+# The fullest side of zombies: how many, with flesh, entities on the server
+LOOK=$(smlog | sed -nE 's/.*Look: ([0-9]+) zombies, ([0-9]+) with flesh, ([0-9]+) entities.*/\1 \2 \3/p' | sort -n | tail -n 1)
+read -r ZOMBIES DRESSED ENTITIES <<<"${LOOK:-0 0 0}"
+bodies() { smlog | grep -c "Body: $1" || true; }
+BODIES="$(bodies 'broke apart') broke apart, $(bodies 'lost its head') lost their head, $(bodies whole) stayed whole"
+echo "zombies at most: $ZOMBIES, $DRESSED of them with flesh, $ENTITIES entities; bodies: $BODIES"
 STUCK=$(grep -acE '<BOT>.*" stuck ' $LOG || true)
 echo "server FPS: ${FPS:-not measured}; stuck lines: $STUCK"
 ERRORS=$(errors | grep -c . || true)
 errors | cut -c1-200 | sort | uniq -c | sort -rn | head -n 20
 {
 	echo "**$MAP, $BOTS bots, zm_bots $SMART**: server FPS ${FPS:-not measured}, $STUCK stuck lines, $ERRORS error lines"
+	echo "$ZOMBIES zombies at most, $DRESSED with flesh, $ENTITIES entities. Bodies: $BODIES"
 	echo '```'; smlog | grep -oE '(Setup: |Round: |Round over: |Bots: ).*'; echo '```'
 } >>"$GITHUB_STEP_SUMMARY"
 [[ $ERRORS == 0 ]] || die "$ERRORS lines in SourceMod's error log"
+((ZOMBIES > 0 && DRESSED == ZOMBIES)) || die "$DRESSED of $ZOMBIES zombies have their flesh"
 if [[ $SMART == 1 ]] && smlog | grep -q 'Bots: read a navigation mesh'; then
 	smlog | grep -q 'Bots: built in the setup' || die "no line about what was built"
 	! smlog | grep -q 'Bots: built in the setup: 0 sentries' || die "a setup ended without a sentry"

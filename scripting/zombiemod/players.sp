@@ -26,7 +26,7 @@ void Players_Reset(int client)
 	g_Player[client].markedLowest = 0;
 	g_Player[client].infecting = false;
 	g_Player[client].applying = false;
-	g_Player[client].soul = 0;
+	g_Player[client].flesh = 0;
 	g_Player[client].infections = 0;
 	g_Player[client].kills = 0;
 }
