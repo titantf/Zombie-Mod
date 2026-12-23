@@ -83,18 +83,23 @@ static bool Nav_Read(File file, char[] reason, int length)
 	{
 		file.ReadInt32(subVersion);
 	}
-	file.Seek(version >= 14 ? 5 : 4, SEEK_CUR);		// Size of the map file, analyzed or not
+	Nav_Skip(file, version >= 14 ? 5 : 4);		// Size of the map file, analyzed or not
 	file.ReadUint16(count);							// Names of places
 	for (int i = 0; i < count; i++)
 	{
 		file.ReadUint16(value);
-		file.Seek(value, SEEK_CUR);
+		Nav_Skip(file, value);
 	}
 	if (version > 11)
 	{
-		file.Seek(1, SEEK_CUR);
+		Nav_Skip(file, 1);
 	}
-	if (!file.ReadInt32(count) || count < 1 || count > NAV_MAX_AREAS)
+	if (!file.ReadInt32(count))
+	{
+		strcopy(reason, length, "the file ends too early");
+		return false;
+	}
+	if (count < 1 || count > NAV_MAX_AREAS)
 	{
 		FormatEx(reason, length, "it has %d areas", count);
 		return false;
@@ -116,6 +121,26 @@ static bool Nav_Read(File file, char[] reason, int length)
 	return true;
 }
 
+// Reads on instead of seeking: in the game's own packed files (.vpk) a seek does not end up
+// where it should.
+static void Nav_Skip(File file, int bytes)
+{
+	int nothing[256];
+	while (bytes >= 4)
+	{
+		int cells = bytes / 4 < sizeof(nothing) ? bytes / 4 : sizeof(nothing);
+		if (file.Read(nothing, cells, 4) != cells)
+		{
+			return;
+		}
+		bytes -= cells * 4;
+	}
+	if (bytes > 0)
+	{
+		file.Read(nothing, bytes, 1);
+	}
+}
+
 static bool Nav_ReadArea(File file, int area, int version, int subVersion)
 {
 	int id, count, spots;
@@ -124,7 +149,7 @@ static bool Nav_ReadArea(File file, int area, int version, int subVersion)
 		return false;
 	}
 	g_iAreaOfId[id] = area;
-	file.Seek(version >= 13 ? 4 : 2, SEEK_CUR);		// Attributes
+	Nav_Skip(file, version >= 13 ? 4 : 2);		// Attributes
 	float corners[8];
 	if (file.Read(corners, sizeof(corners), 4) != sizeof(corners))
 	{
@@ -148,11 +173,11 @@ static bool Nav_ReadArea(File file, int area, int version, int subVersion)
 		}
 	}
 	file.ReadUint8(count);							// Hiding spots
-	file.Seek(count * 17, SEEK_CUR);
+	Nav_Skip(file, count * 17);
 	if (version < 15)
 	{
 		file.ReadUint8(count);						// Approach areas
-		file.Seek(count * 14, SEEK_CUR);
+		Nav_Skip(file, count * 14);
 	}
 	if (!file.ReadInt32(count) || count < 0)		// Encounter paths
 	{
@@ -160,34 +185,34 @@ static bool Nav_ReadArea(File file, int area, int version, int subVersion)
 	}
 	for (int i = 0; i < count; i++)
 	{
-		file.Seek(10, SEEK_CUR);
+		Nav_Skip(file, 10);
 		if (!file.ReadUint8(spots))
 		{
 			return false;
 		}
-		file.Seek(spots * 5, SEEK_CUR);
+		Nav_Skip(file, spots * 5);
 	}
-	file.Seek(2, SEEK_CUR);							// Place
+	Nav_Skip(file, 2);							// Place
 	for (int i = 0; i < 2; i++)						// Ladders up and down: TF2 has none
 	{
 		if (!file.ReadInt32(count) || count < 0)
 		{
 			return false;
 		}
-		file.Seek(count * 4, SEEK_CUR);
+		Nav_Skip(file, count * 4);
 	}
-	file.Seek(version >= 11 ? 24 : 8, SEEK_CUR);	// Earliest arrival of both teams, light
+	Nav_Skip(file, version >= 11 ? 24 : 8);	// Earliest arrival of both teams, light
 	if (version >= 16)
 	{
 		if (!file.ReadInt32(count) || count < 0)	// Areas in sight
 		{
 			return false;
 		}
-		file.Seek(count * 5 + 4, SEEK_CUR);
+		Nav_Skip(file, count * 5 + 4);
 	}
 	if (subVersion >= 2)
 	{
-		file.Seek(4, SEEK_CUR);						// TF2's own attributes
+		Nav_Skip(file, 4);						// TF2's own attributes
 	}
 	return true;
 }

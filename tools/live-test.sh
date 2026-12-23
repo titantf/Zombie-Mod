@@ -64,9 +64,9 @@ if [[ $MAP == zm_* || $MAP == zom_* ]]; then
 fi
 mkdir -p $SM/logs $TF/cfg/sourcemod
 chown -R tf2:tf2 $TF/addons $TF/cfg $TF/maps
-printf '%s\n' 'hostname "zombie mod test"' 'sv_lan 1' 'mp_timelimit 0' 'mp_winlimit 0' 'mp_maxrounds 0' 'sv_hibernate_when_empty 0' \
-	'tf_allow_server_hibernation 0' 'log on' 'sv_logecho 1' 'sv_logfile 0' 'mp_waitingforplayers_time 5' "tf_bot_quota $BOTS" \
-	'tf_bot_quota_mode normal' "zm_bots $SMART" >$TF/cfg/server.cfg
+printf '%s\n' 'hostname "zombie mod test"' 'sv_lan 1' 'mp_timelimit 0' 'mp_winlimit 0' 'mp_maxrounds 0' \
+	'tf_allow_server_hibernation 0' 'log on' 'sv_logecho 1' 'sv_logfile 0' "tf_bot_quota $BOTS" 'tf_bot_quota_mode normal' \
+	'tf_bot_join_after_player 0' 'mp_autoteambalance 0' 'mp_teams_unbalance_limit 0' "zm_bots $SMART" >$TF/cfg/server.cfg
 
 mkfifo $FIFO; : >$LOG
 exec 9<>$FIFO
@@ -81,7 +81,10 @@ setsid script -qfc "setpriv --reuid=tf2 --regid=tf2 --init-groups env HOME=$T LD
 end=$((SECONDS + 240))
 until smlog | grep -q 'Zombie Mod .* is on'; do ((SECONDS < end)) || { send "sm plugins list"; sleep 3; die "Zombie Mod did not start"; }; sleep 2; done
 # The game adds no bots while nobody at all is on, so the first one goes in by hand
-send "tf_bot_add 1"
+send 'tf_bot_add 1 heavyweapons blue noquota "Stand-in"'
+players() { tr -d '\r' <$LOG | awk 'NF >= 7 && $1 ~ /^[0-9.]+$/ && $6 ~ /^[0-9.]+$/ { n = $7 } END { print n + 0 }'; }
+end=$((SECONDS + 90))
+until (($(players) >= BOTS / 2)); do ((SECONDS < end)) || die "only $(players) of $BOTS bots joined"; send stats; sleep 5; done
 end=$((SECONDS + ROUNDS * 540 + 120))
 while (($(rounds) < ROUNDS)); do
 	alive || die "the server crashed"
