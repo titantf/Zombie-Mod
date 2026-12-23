@@ -56,7 +56,7 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_respawn_near` | `0.2` | Chance that a zombie comes back where humans were a while ago. Never for alphas. |
 | `zm_respawn_near_bots` | `1.0` | The same chance for zombie bots. |
 | `zm_bot_fighters` | `1` | Zombie bots only play classes that run at the humans (no Engineer, Medic, Sniper or Spy). |
-| `zm_bots` | `1` | Human bots spread out over the classes and their Engineers build at one place. 0: TF2's own bots. |
+| `zm_bots` | `1` | Human bots spread out over the classes, build and hold one place together, and zombie bots hunt them. 0: TF2's own bots. |
 | `zm_bot_engineers` | `3` | Most Engineers among the humans that bots fill up to. Never more than `zm_max_sentries`. |
 | `zm_last_human` | `1` | Make the last human stronger. |
 | `zm_outline` | `2` | Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised. |
@@ -82,7 +82,12 @@ Bots walk on the map's navigation mesh (`maps/<map>.nav`). TF2 has one for most 
 - **A place to hold.** With real players around it is where most of them are, a quarter into the setup. Without them it is a spot with few ways in, near the human spawn and far from the zombies. It changes from round to round.
 - **Buildings.** Bot Engineers build their sentries there, facing the way the zombies come, with dispensers and teleporters next to them.
 
-On a map without a navigation mesh bots cannot walk. They still spread out over the classes, and nothing breaks. The server log says which classes were picked, where the place is, what was built and how long the humans lasted.
+When the zombies are let loose:
+
+- **Humans stay together.** Every bot that fights has its own post in sight of the middle of the place. It steps back from a zombie that comes close, gets health or ammo when it runs low, and returns to its post. Medics and Engineers stay near. When most real players move somewhere else, the bots move with them.
+- **Zombies hunt.** Zombie bots take the shortest way to the nearest human they can know about, not to Spies who are cloaked or disguised. One in three takes another way than the rest. Sentries close by are attacked first.
+
+On a map without a navigation mesh bots cannot walk. They still spread out over the classes, and nothing breaks. The server log says which classes were picked, where the place is, what was built, how long the humans lasted and how many stayed at the place.
 
 ## Commands
 

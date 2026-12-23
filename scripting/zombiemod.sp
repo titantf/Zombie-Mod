@@ -41,6 +41,7 @@
 #include "zombiemod/damage.sp"
 #include "zombiemod/hud.sp"
 #include "zombiemod/navmesh.sp"
+#include "zombiemod/botmove.sp"
 #include "zombiemod/bots.sp"
 #include "zombiemod/round.sp"
 #include "zombiemod/players.sp"
@@ -140,4 +141,10 @@ public void TF2_OnConditionAdded(int client, TFCond condition)
 public void TF2_OnConditionRemoved(int client, TFCond condition)
 {
 	Look_OnCondition(client, condition);
+}
+
+public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype,
+	int &cmdnum, int &tickcount, int &seed, int mouse[2])
+{
+	return BotMove_Run(client, buttons, vel, angles);
 }

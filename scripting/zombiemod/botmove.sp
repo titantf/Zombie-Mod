@@ -1,0 +1,663 @@
+// Where bots walk. TF2's own bots aim, shoot, heal and build, but without an objective they
+// have nowhere to go. This file walks them: humans to their post at the place to hold and
+// back to it, zombies along the shortest way to the nearest human, and some of them around it.
+
+#define MOVE_THINK 0.12				// Seconds between two decisions of one bot
+#define MOVE_FLOOD 0.3				// Seconds between two floods, which take turns
+#define MOVE_SPEED 520.0			// Above every class; the game keeps each to its own speed
+#define MOVE_LEASH 700.0			// How far humans without a post go from the place
+#define MOVE_LEASH_HUNGRY 1600.0	// The same while they need health or ammo
+#define MOVE_STEP_BACK 260.0		// Humans walk away from a zombie that is closer
+#define MOVE_BLOCKS 24
+
+enum
+{
+	Move_Free,		// TF2's own bot decides
+	Move_Walk,
+	Move_Stand
+}
+
+enum struct BotMind
+{
+	int mode;
+	int area;				// Where the bot was last time
+	float goal[3];
+	float aim[3];			// Where to look, when "look" is set
+	bool look;
+	bool attack;
+	bool jump;
+	bool duck;
+	bool returning;
+	bool hasPost;
+	float post[3];
+	float nextThink;
+	float nextJump;
+	float freeUntil;		// After getting stuck the game's own bot gets a try
+	float place[3];			// Where it was when it last got ahead
+	float placeTime;
+}
+
+static BotMind g_Mind[MAXPLAYERS + 1];
+static bool g_bHome;				// NavField_Home is filled
+static bool g_bHunt;				// The fields for the running round are filled
+static int g_iTurn;
+static int g_iFloods;				// Goes up with every round, so an old timer stops
+static int g_iBlock[MOVE_BLOCKS];	// Buildings of the humans
+static bool g_bBlockSentry[MOVE_BLOCKS];
+static float g_fBlock[MOVE_BLOCKS][3];
+static int g_iBlocks;
+static int g_iStuck;
+static float g_fSlowest;			// Longest flood of this round in ms
+
+void BotMove_Clear()
+{
+	g_bHome = false;
+	g_bHunt = false;
+	g_iFloods++;
+	g_iBlocks = 0;
+	g_iStuck = 0;
+	g_fSlowest = 0.0;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		g_Mind[client].mode = Move_Free;
+		g_Mind[client].area = NAV_NONE;
+		g_Mind[client].hasPost = false;
+		g_Mind[client].returning = false;
+		g_Mind[client].nextThink = 0.0;
+		g_Mind[client].freeUntil = 0.0;
+		g_Mind[client].placeTime = 0.0;
+	}
+}
+
+// The place to hold is known, or has moved.
+void BotMove_SetHome(int area)
+{
+	int start[1];
+	start[0] = area;
+	Nav_Flood(NavField_Home, start, 1, NAV_FAR, true);
+	g_bHome = true;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		g_Mind[client].hasPost = false;
+	}
+}
+
+bool BotMove_WantsPost(int client)
+{
+	if (!IsPlaying(client) || !IsFakeClient(client) || !HasClass(client) || IsZombie(client) || g_Mind[client].hasPost)
+	{
+		return false;
+	}
+	TFClassType class = view_as<TFClassType>(GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass"));
+	return class != TFClass_Engineer && class != TFClass_Medic;
+}
+
+void BotMove_SetPost(int client, const float post[3])
+{
+	g_Mind[client].post = post;
+	g_Mind[client].hasPost = true;
+}
+
+// The zombies are loose.
+void BotMove_Start()
+{
+	g_iFloods++;
+	for (g_iTurn = 0; g_iTurn < 2; g_iTurn++)
+	{
+		BotMove_Flood(g_iTurn);
+	}
+	CreateTimer(MOVE_FLOOD, Timer_Flood, g_iFloods, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+}
+
+public Action Timer_Flood(Handle timer, any floods)
+{
+	if (floods != g_iFloods || g_State != ZMState_Running)
+	{
+		return Plugin_Stop;
+	}
+	if (g_cvBots.BoolValue)
+	{
+		BotMove_Flood(++g_iTurn % 2);
+	}
+	return Plugin_Continue;
+}
+
+static void BotMove_Flood(int turn)
+{
+	float began = GetEngineTime();
+	switch (turn)
+	{
+		case 0:
+		{
+			int starts[MAXPLAYERS + 1];
+			int count = BotMove_HumanAreas(starts, false);
+			if (count == 0)
+			{
+				count = BotMove_HumanAreas(starts, true);
+			}
+			g_bHunt = count > 0;
+			if (g_bHunt)
+			{
+				Nav_Flood(NavField_Hunt, starts, count, NAV_FAR, true);
+			}
+			BotMove_FindBlocks();
+		}
+		case 1:
+		{
+			if (g_bHunt)
+			{
+				BotMove_FloodAside();
+			}
+		}
+	}
+	float took = (GetEngineTime() - began) * 1000.0;
+	g_fSlowest = took > g_fSlowest ? took : g_fSlowest;
+}
+
+static int BotMove_HumanAreas(int starts[MAXPLAYERS + 1], bool hidden)
+{
+	int count;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!IsLivingHuman(client) || (!hidden && BotMove_IsHidden(client)))
+		{
+			continue;
+		}
+		float origin[3];
+		GetClientAbsOrigin(client, origin);
+		g_Mind[client].area = Nav_Nearest(origin, 300.0, g_Mind[client].area);
+		if (g_Mind[client].area != NAV_NONE)
+		{
+			starts[count++] = g_Mind[client].area;
+		}
+	}
+	return count;
+}
+
+static bool BotMove_IsHidden(int client)
+{
+	return TF2_IsPlayerInCondition(client, TFCond_Cloaked) || TF2_IsPlayerInCondition(client, TFCond_Disguised);
+}
+
+// A second way to the humans, around the one most zombies take.
+static void BotMove_FloodAside()
+{
+	static int busy[1024];
+	int count;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!IsPlaying(client) || !IsZombie(client) || !IsPlayerAlive(client) || BotMove_GoesAside(client))
+		{
+			continue;
+		}
+		int area = g_Mind[client].area;
+		while (area != NAV_NONE && count < sizeof(busy) && Nav_Cost(NavField_Hunt, area) > 400.0)
+		{
+			area = Nav_From(NavField_Hunt, area);
+			if (area != NAV_NONE && !Nav_IsBusy(area))
+			{
+				Nav_SetBusy(area, true);
+				busy[count++] = area;
+			}
+			else
+			{
+				break;
+			}
+		}
+	}
+	int starts[MAXPLAYERS + 1];
+	int humans = BotMove_HumanAreas(starts, false);
+	if (humans == 0)
+	{
+		humans = BotMove_HumanAreas(starts, true);
+	}
+	Nav_Flood(NavField_Aside, starts, humans, NAV_FAR, true);
+	for (int i = 0; i < count; i++)
+	{
+		Nav_SetBusy(busy[i], false);
+	}
+}
+
+// One zombie bot in three.
+static bool BotMove_GoesAside(int client)
+{
+	return IsFakeClient(client) && (GetClientUserId(client) + g_iFloods) % 3 == 0;
+}
+
+static void BotMove_FindBlocks()
+{
+	static const char classes[][] = { "obj_sentrygun", "obj_dispenser", "obj_teleporter" };
+	g_iBlocks = 0;
+	for (int i = 0; i < sizeof(classes); i++)
+	{
+		int building = -1;
+		while (g_iBlocks < MOVE_BLOCKS && (building = FindEntityByClassname(building, classes[i])) != -1)
+		{
+			if (GetEntProp(building, Prop_Send, "m_iTeamNum") != TEAM_HUMAN || GetEntProp(building, Prop_Send, "m_bCarried"))
+			{
+				continue;
+			}
+			g_iBlock[g_iBlocks] = EntIndexToEntRef(building);
+			g_bBlockSentry[g_iBlocks] = i == 0;
+			GetEntPropVector(building, Prop_Send, "m_vecOrigin", g_fBlock[g_iBlocks]);
+			g_iBlocks++;
+		}
+	}
+}
+
+// Every frame for every player: anything that is not a walking bot leaves at once.
+Action BotMove_Run(int client, int &buttons, float vel[3], float angles[3])
+{
+	if ((g_State != ZMState_Running && g_State != ZMState_Setup) || !g_cvBots.BoolValue || !IsFakeClient(client) || !IsPlayerAlive(client))
+	{
+		return Plugin_Continue;
+	}
+	float now = GetGameTime();
+	if (now >= g_Mind[client].nextThink)
+	{
+		g_Mind[client].nextThink = now + MOVE_THINK;
+		BotMove_Think(client, now);
+	}
+	if (g_Mind[client].mode == Move_Free)
+	{
+		return Plugin_Continue;
+	}
+	buttons &= ~(IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT);
+	vel[0] = 0.0;
+	vel[1] = 0.0;
+	if (g_Mind[client].mode == Move_Stand)
+	{
+		return Plugin_Changed;
+	}
+	float origin[3], way[3], turn[3];
+	if (g_Mind[client].look)
+	{
+		GetClientEyePosition(client, origin);
+		SubtractVectors(g_Mind[client].aim, origin, way);
+		GetVectorAngles(way, turn);
+		angles[0] = turn[0] > 180.0 ? turn[0] - 360.0 : turn[0];
+		angles[1] = turn[1] > 180.0 ? turn[1] - 360.0 : turn[1];
+	}
+	GetClientAbsOrigin(client, origin);
+	SubtractVectors(g_Mind[client].goal, origin, way);
+	way[2] = 0.0;
+	if (GetVectorLength(way) > 8.0)
+	{
+		GetVectorAngles(way, turn);
+		float side = DegToRad(turn[1] - angles[1]);
+		vel[0] = Cosine(side) * MOVE_SPEED;
+		vel[1] = -Sine(side) * MOVE_SPEED;
+		buttons |= vel[0] > 0.0 ? IN_FORWARD : IN_BACK;
+	}
+	bool ground = (GetEntityFlags(client) & FL_ONGROUND) != 0;
+	if (g_Mind[client].jump && ground && now >= g_Mind[client].nextJump)
+	{
+		buttons |= IN_JUMP;
+		g_Mind[client].nextJump = now + 0.7;
+	}
+	if (g_Mind[client].duck || (g_Mind[client].jump && !ground))
+	{
+		buttons |= IN_DUCK;
+	}
+	if (g_Mind[client].attack)
+	{
+		buttons |= IN_ATTACK;
+	}
+	return Plugin_Changed;
+}
+
+static void BotMove_Think(int client, float now)
+{
+	g_Mind[client].mode = Move_Free;
+	g_Mind[client].look = false;
+	g_Mind[client].attack = false;
+	g_Mind[client].jump = false;
+	g_Mind[client].duck = false;
+	if (now < g_Mind[client].freeUntil)
+	{
+		return;
+	}
+	float origin[3];
+	GetClientAbsOrigin(client, origin);
+	g_Mind[client].area = Nav_Nearest(origin, 300.0, g_Mind[client].area);
+	if (g_Mind[client].area == NAV_NONE)
+	{
+		return;
+	}
+	if (IsZombie(client))
+	{
+		BotMove_Zombie(client, origin);
+	}
+	else if (g_bHome && IsHuman(client))
+	{
+		BotMove_Human(client, origin);
+	}
+	if (g_Mind[client].mode == Move_Walk && !g_Mind[client].attack)
+	{
+		BotMove_CheckStuck(client, origin, now);
+	}
+	else
+	{
+		g_Mind[client].place = origin;
+		g_Mind[client].placeTime = now;
+	}
+}
+
+static void BotMove_CheckStuck(int client, const float origin[3], float now)
+{
+	float since = now - g_Mind[client].placeTime;
+	if (GetVectorDistance(origin, g_Mind[client].place) > 48.0 || since > 10.0)
+	{
+		g_Mind[client].place = origin;
+		g_Mind[client].placeTime = now;
+	}
+	else if (since > 2.5)
+	{
+		g_iStuck++;
+		g_Mind[client].mode = Move_Free;
+		g_Mind[client].freeUntil = now + 1.5;
+		g_Mind[client].placeTime = now + 1.5;
+	}
+	else if (since > 0.8)
+	{
+		g_Mind[client].jump = true;
+	}
+}
+
+// ---- Zombies
+
+static void BotMove_Zombie(int client, const float origin[3])
+{
+	if (g_State != ZMState_Running || !g_bHunt)
+	{
+		return;
+	}
+	if (BotMove_AttackBuilding(client, origin, 90.0, 250.0))
+	{
+		return;
+	}
+	float there[3];
+	int human = BotMove_NearestEnemy(client, origin, 700.0, there);
+	if (human > 0 && FloatAbs(there[2] - origin[2]) < 100.0 && BotMove_IsStraight(origin, there))
+	{
+		BotMove_RunAt(client, origin, there, 60.0);
+		return;
+	}
+	int area = g_Mind[client].area;
+	int field = NavField_Hunt;
+	if (BotMove_GoesAside(client) && Nav_Cost(NavField_Hunt, area) > 600.0 && Nav_Cost(NavField_Aside, area) < NAV_FAR)
+	{
+		field = NavField_Aside;
+	}
+	if (Nav_Cost(field, area) >= NAV_FAR)
+	{
+		return;
+	}
+	if (Nav_From(field, area) == NAV_NONE)
+	{
+		if (human > 0 && FloatAbs(there[2] - origin[2]) < 100.0)
+		{
+			BotMove_RunAt(client, origin, there, 60.0);
+		}
+		return;
+	}
+	BotMove_Follow(client, origin, field);
+	g_Mind[client].look = true;
+	g_Mind[client].aim = g_Mind[client].goal;
+	g_Mind[client].aim[2] += 60.0;
+}
+
+static void BotMove_RunAt(int client, const float origin[3], const float there[3], float height)
+{
+	float distance = GetVectorDistance(origin, there);
+	g_Mind[client].mode = Move_Walk;
+	g_Mind[client].goal = there;
+	g_Mind[client].aim = there;
+	g_Mind[client].aim[2] += height;
+	g_Mind[client].look = true;
+	g_Mind[client].attack = distance < 125.0;
+	g_Mind[client].jump = distance < 160.0 && there[2] - origin[2] > 40.0;
+}
+
+// A sentry gun close by comes first, other buildings only when they are in the way.
+static bool BotMove_AttackBuilding(int client, const float origin[3], float reach, float sentryReach)
+{
+	for (int i = 0; i < g_iBlocks; i++)
+	{
+		float distance = GetVectorDistance(origin, g_fBlock[i]);
+		if (distance > (g_bBlockSentry[i] ? sentryReach : reach) || EntRefToEntIndex(g_iBlock[i]) <= MaxClients)
+		{
+			continue;
+		}
+		if (FloatAbs(g_fBlock[i][2] - origin[2]) < 60.0 && BotMove_IsStraight(origin, g_fBlock[i]))
+		{
+			BotMove_RunAt(client, origin, g_fBlock[i], 25.0);
+			return true;
+		}
+	}
+	return false;
+}
+
+// ---- Humans
+
+static void BotMove_Human(int client, const float origin[3])
+{
+	TFClassType class = TF2_GetPlayerClass(client);
+	if (g_State == ZMState_Setup && class == TFClass_Engineer)
+	{
+		return;		// Busy with the building spots
+	}
+	float there[3];
+	if (class != TFClass_Engineer && g_State == ZMState_Running && BotMove_NearestEnemy(client, origin, MOVE_STEP_BACK, there) > 0
+		&& BotMove_StepBack(client, origin, there))
+	{
+		return;
+	}
+	float home = Nav_Cost(NavField_Home, g_Mind[client].area);
+	if (home >= NAV_FAR)
+	{
+		return;
+	}
+	bool hungry = g_State == ZMState_Running && BotMove_NeedsSupplies(client);
+	if (g_Mind[client].hasPost && !hungry)
+	{
+		BotMove_ToPost(client, origin);
+		return;
+	}
+	if (home > (hungry ? MOVE_LEASH_HUNGRY : MOVE_LEASH))
+	{
+		g_Mind[client].returning = true;
+	}
+	else if (home < MOVE_LEASH * 0.5)
+	{
+		g_Mind[client].returning = false;
+	}
+	if (g_Mind[client].returning)
+	{
+		BotMove_Follow(client, origin, NavField_Home);
+	}
+}
+
+static void BotMove_ToPost(int client, const float origin[3])
+{
+	float distance = GetVectorDistance(origin, g_Mind[client].post);
+	if (distance < 45.0)
+	{
+		g_Mind[client].mode = Move_Stand;
+		return;
+	}
+	int area = g_Mind[client].area;
+	if (Nav_From(NavField_Home, area) == NAV_NONE || (distance < 700.0 && BotMove_IsStraight(origin, g_Mind[client].post)))
+	{
+		g_Mind[client].mode = Move_Walk;
+		g_Mind[client].goal = g_Mind[client].post;
+		return;
+	}
+	BotMove_Follow(client, origin, NavField_Home);
+}
+
+static bool BotMove_NeedsSupplies(int client)
+{
+	if (GetClientHealth(client) * 5 < MaxHealth(client) * 2)
+	{
+		return true;
+	}
+	int weapon = GetPlayerWeaponSlot(client, 0);
+	if (weapon == -1 || !HasEntProp(weapon, Prop_Send, "m_iPrimaryAmmoType"))
+	{
+		return false;
+	}
+	int type = GetEntProp(weapon, Prop_Send, "m_iPrimaryAmmoType");
+	return type > 0 && GetEntProp(client, Prop_Send, "m_iAmmo", _, type) == 0;
+}
+
+// Away from the zombie, or past it to a side when there is a wall or an edge behind.
+static bool BotMove_StepBack(int client, const float origin[3], const float zombie[3])
+{
+	static const float turns[] = { 0.0, 50.0, -50.0, 95.0, -95.0 };
+	float away[3], angles[3], ahead[3], goal[3];
+	SubtractVectors(origin, zombie, away);
+	away[2] = 0.0;
+	GetVectorAngles(away, angles);
+	float yaw = angles[1];
+	for (int i = 0; i < sizeof(turns); i++)
+	{
+		angles[0] = 0.0;
+		angles[1] = yaw + turns[i];
+		GetAngleVectors(angles, ahead, NULL_VECTOR, NULL_VECTOR);
+		ScaleVector(ahead, 130.0);
+		AddVectors(origin, ahead, goal);
+		if (BotMove_IsStraight(origin, goal))
+		{
+			g_Mind[client].mode = Move_Walk;
+			g_Mind[client].goal = goal;
+			return true;
+		}
+	}
+	return false;
+}
+
+// ---- Both
+
+// One step along a field: into the next area, or first back onto the mesh.
+static void BotMove_Follow(int client, const float origin[3], int field)
+{
+	int area = g_Mind[client].area;
+	int next = Nav_From(field, area);
+	if (next == NAV_NONE)
+	{
+		return;
+	}
+	float goal[3];
+	Nav_Toward(area, origin, goal);
+	if (Nav_Contains(area, origin) || GetVectorDistance(origin, goal) < 40.0)
+	{
+		Nav_Through(area, next, origin, goal);
+		g_Mind[client].jump = Nav_Height(next, goal[0], goal[1]) - origin[2] > 18.0 && BotMove_Distance2D(origin, goal) < 80.0;
+		int after = Nav_From(field, next);
+		if (after != NAV_NONE && BotMove_Distance2D(origin, goal) < 25.0)
+		{
+			Nav_Through(next, after, origin, goal);
+		}
+	}
+	g_Mind[client].duck = Nav_IsCrouch(area) || Nav_IsCrouch(next);
+	g_Mind[client].mode = Move_Walk;
+	g_Mind[client].goal = goal;
+}
+
+static float BotMove_Distance2D(const float a[3], const float b[3])
+{
+	return SquareRoot((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+}
+
+// The closest player of the other side in sight.
+static int BotMove_NearestEnemy(int client, const float origin[3], float reach, float there[3])
+{
+	bool zombie = IsZombie(client);
+	int nearest;
+	for (int other = 1; other <= MaxClients; other++)
+	{
+		if (other == client || !IsClientInGame(other) || !IsPlayerAlive(other) || !(zombie ? IsHuman(other) : IsZombie(other)))
+		{
+			continue;
+		}
+		float place[3];
+		GetClientAbsOrigin(other, place);
+		float distance = GetVectorDistance(origin, place);
+		if (distance >= reach || (zombie && distance > 150.0 && BotMove_IsHidden(other)) || !BotMove_InSight(origin, place))
+		{
+			continue;
+		}
+		reach = distance;
+		nearest = other;
+		there = place;
+	}
+	return nearest;
+}
+
+static bool BotMove_InSight(const float from[3], const float to[3])
+{
+	float a[3], b[3];
+	a = from;
+	b = to;
+	a[2] += 60.0;
+	b[2] += 60.0;
+	TR_TraceRayFilter(a, b, MASK_SOLID, RayType_EndPoint, BotMove_TraceMap);
+	return !TR_DidHit();
+}
+
+// Can a player run there in a straight line, without a wall or a hole on the way?
+static bool BotMove_IsStraight(const float from[3], const float to[3])
+{
+	static const float mins[3] = { -20.0, -20.0, 0.0 };
+	static const float maxs[3] = { 20.0, 20.0, 50.0 };
+	float a[3], b[3], point[3], below[3];
+	a = from;
+	b = to;
+	a[2] += 20.0;
+	b[2] += 20.0;
+	TR_TraceHullFilter(a, b, mins, maxs, MASK_PLAYERSOLID, BotMove_TraceMap);
+	if (TR_DidHit())
+	{
+		return false;
+	}
+	int steps = RoundToCeil(GetVectorDistance(a, b) / 90.0);
+	steps = steps > 6 ? 6 : steps;
+	for (int i = 1; i <= steps; i++)
+	{
+		for (int axis = 0; axis < 3; axis++)
+		{
+			point[axis] = a[axis] + (b[axis] - a[axis]) * float(i) / float(steps);
+		}
+		below = point;
+		below[2] -= 120.0;
+		TR_TraceRayFilter(point, below, MASK_PLAYERSOLID, RayType_EndPoint, BotMove_TraceMap);
+		if (!TR_DidHit())
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// The map and its props. Players and buildings move or go away.
+public bool BotMove_TraceMap(int entity, int mask)
+{
+	if (entity > 0 && entity <= MaxClients)
+	{
+		return false;
+	}
+	for (int i = 0; i < g_iBlocks; i++)
+	{
+		if (entity > 0 && EntRefToEntIndex(g_iBlock[i]) == entity)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void BotMove_Report()
+{
+	LogMessage("Bots: got stuck %d times, the slowest look at the map took %.1f ms.", g_iStuck, g_fSlowest);
+}

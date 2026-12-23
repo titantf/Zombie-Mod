@@ -1,10 +1,12 @@
-// Bots that know the mode. TF2's own bots walk, aim, build and repair; this file tells them
-// what to play and where. In the setup they spread out over the classes, a place to hold is
+// Bots that know the mode. TF2's own bots aim, build and repair, botmove.sp walks them, and
+// this file tells them what to play and where. In the setup they spread out over the classes, a place to hold is
 // chosen, and the Engineers get their building spots there. Without a navigation mesh only
 // the classes are chosen.
 
 #define BOTS_HOLD_REACH 600.0		// Walking distance that still belongs to the place
 #define BOTS_SAMPLES 80				// Places compared when choosing one to hold
+#define BOTS_MAX_POSTS 64
+#define BOTS_FOLLOW_AFTER 10			// Seconds between two looks at where the real players went
 #define BOTS_MAX_SPOTS 6			// Sentry spots, when there is no sentry limit
 
 static const TFClassType g_Classes[] =
@@ -21,6 +23,9 @@ static float g_fLastHold[3];
 static ArrayList g_hHints;			// Entity references of what this file put into the map
 static float g_fReleased;
 static float g_fHalfGone;
+static int g_iFollow;				// Seconds since the last look at the real players
+static float g_fTogether;			// Sum over the seconds: share of the human bots at the place
+static int g_iTogether;
 
 void Bots_OnMapStart()
 {
@@ -44,6 +49,7 @@ void Bots_OnMapStart()
 void Bots_Clear()
 {
 	g_bHold = false;
+	BotMove_Clear();
 	if (g_hHints == null)
 	{
 		return;
@@ -107,7 +113,7 @@ public Action Timer_FollowPlayers(Handle timer, any setup)
 	return Plugin_Stop;
 }
 
-static bool Bots_Any()
+bool Bots_Any()
 {
 	for (int client = 1; client <= MaxClients; client++)
 	{
@@ -329,9 +335,11 @@ static bool Bots_Hold(bool near, const float place[3])
 	g_fLastHold = g_fHold;
 	g_bHold = true;
 	int spots = Bots_PlaceHints(hold);
-	LogMessage("Bots: %s at %.0f %.0f %.0f, %d ways in, %.0f units from the human spawn and %.0f from the zombies. %d sentry spots. Found in %.0f ms.",
+	BotMove_SetHome(hold);
+	int posts = Bots_GivePosts(hold);
+	LogMessage("Bots: %s at %.0f %.0f %.0f, %d ways in, %.0f units from the human spawn and %.0f from the zombies. %d sentry spots, %d posts. Found in %.0f ms.",
 		near ? "hold with the real players" : "hold", g_fHold[0], g_fHold[1], g_fHold[2], ways, Nav_Cost(NavField_Humans, hold),
-		Nav_Cost(NavField_Zombies, hold), spots, (GetEngineTime() - began) * 1000.0);
+		Nav_Cost(NavField_Zombies, hold), spots, posts, (GetEngineTime() - began) * 1000.0);
 	return true;
 }
 
@@ -486,6 +494,49 @@ static int Bots_NextSpot(int hold, const float spots[BOTS_MAX_SPOTS + 1][3], int
 	return best;
 }
 
+// Every human bot that fights gets its own place to stand, in sight of the middle.
+static int Bots_GivePosts(int hold)
+{
+	float posts[BOTS_MAX_POSTS][3];
+	int count;
+	int start = GetRandomInt(0, Nav_Count() - 1);
+	for (int i = 0; i < Nav_Count() && count < BOTS_MAX_POSTS; i++)
+	{
+		int area = (start + i) % Nav_Count();
+		float x, y, ground[3];
+		if (Nav_Cost(NavField_Near, area) > BOTS_HOLD_REACH * 0.75)
+		{
+			continue;
+		}
+		Nav_Size(area, x, y);
+		Nav_Center(area, ground);
+		if (x < 50.0 || y < 50.0 || Nav_IsCrouch(area) || !Bots_IsClear(hold, ground))
+		{
+			continue;
+		}
+		bool apart = true;
+		for (int j = 0; j < count && apart; j++)
+		{
+			apart = GetVectorDistance(ground, posts[j]) > 75.0;
+		}
+		if (apart)
+		{
+			posts[count++] = ground;
+		}
+	}
+	int given;
+	for (int client = 1; client <= MaxClients && given < count; client++)
+	{
+		if (BotMove_WantsPost(client))
+		{
+			int pick = GetRandomInt(given, count - 1);
+			BotMove_SetPost(client, posts[pick]);
+			posts[pick] = posts[given++];
+		}
+	}
+	return given;
+}
+
 static bool Bots_IsClear(int hold, float origin[3])
 {
 	static const float mins[3] = { -34.0, -34.0, 0.0 };
@@ -568,6 +619,13 @@ void Bots_OnRelease()
 {
 	g_fReleased = GetGameTime();
 	g_fHalfGone = 0.0;
+	g_fTogether = 0.0;
+	g_iTogether = 0;
+	g_iFollow = 0;
+	if (g_bMesh)
+	{
+		BotMove_Start();
+	}
 	if (!g_cvBots.BoolValue || !Bots_Any())
 	{
 		return;
@@ -608,6 +666,55 @@ void Bots_OnTick()
 	{
 		g_fHalfGone = GetGameTime();
 	}
+	if (!g_bHold || !g_cvBots.BoolValue)
+	{
+		return;
+	}
+	int humans, there;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (IsLivingHuman(client) && IsFakeClient(client))
+		{
+			float origin[3];
+			GetClientAbsOrigin(client, origin);
+			humans++;
+			there += GetVectorDistance(origin, g_fHold) < 900.0 ? 1 : 0;
+		}
+	}
+	if (humans == 0)
+	{
+		return;
+	}
+	g_fTogether += float(there) / float(humans);
+	g_iTogether++;
+	if (++g_iFollow >= BOTS_FOLLOW_AFTER)
+	{
+		g_iFollow = 0;
+		Bots_FollowPlayers();
+	}
+}
+
+// The real players left the place: the bots go with them.
+static void Bots_FollowPlayers()
+{
+	float place[3];
+	if (!Bots_FindPlayers(place) || GetVectorDistance(place, g_fHold) < 1200.0)
+	{
+		return;
+	}
+	int area = Nav_Nearest(place);
+	if (area == NAV_NONE)
+	{
+		return;
+	}
+	Nav_Center(area, g_fHold);
+	int start[1];
+	start[0] = area;
+	Nav_Flood(NavField_Near, start, 1, BOTS_HOLD_REACH);
+	BotMove_SetHome(area);
+	int posts = Bots_GivePosts(area);
+	LogMessage("Bots: the real players moved, so the place to hold is now %.0f %.0f %.0f with %d posts.", g_fHold[0], g_fHold[1],
+		g_fHold[2], posts);
 }
 
 void Bots_OnEnd(int survivors)
@@ -619,4 +726,12 @@ void Bots_OnEnd(int survivors)
 	float now = GetGameTime();
 	LogMessage("Bots: the humans lasted %.0f s, half of them were gone after %.0f s, %d survived.", now - g_fReleased,
 		(g_fHalfGone > 0.0 ? g_fHalfGone : now) - g_fReleased, survivors);
+	if (g_bHold && g_iTogether > 0)
+	{
+		LogMessage("Bots: on average %.0f%% of the human bots were at the place to hold.", g_fTogether / float(g_iTogether) * 100.0);
+	}
+	if (g_bMesh && g_cvBots.BoolValue)
+	{
+		BotMove_Report();
+	}
 }

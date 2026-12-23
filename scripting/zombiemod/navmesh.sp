@@ -1,6 +1,6 @@
 // The map's navigation mesh (maps/<map>.nav), the same file TF2's own bots walk on. SourceMod
 // has no functions for it, so this file reads it: walkable areas, and which ones connect.
-// Everything here only runs when a map or a round starts.
+// Reading it happens once for each map. Floods are the expensive part: a few milliseconds each.
 
 #define NAV_MAX_AREAS 12000
 #define NAV_MAX_LINKS 90000
@@ -12,7 +12,10 @@ enum
 {
 	NavField_Humans,		// Walking distance from where humans spawn
 	NavField_Zombies,		// Walking distance from where zombies spawn
-	NavField_Near,			// Walking distance from one place, for a closer look at it
+	NavField_Near,			// Walking distance from the middle of the place to hold
+	NavField_Home,			// Walking distance to the middle of the place, and the way there
+	NavField_Hunt,			// Walking distance to the nearest human, and the way there
+	NavField_Aside,			// The same, around the ways most zombies take
 	NAV_FIELDS
 }
 
@@ -20,8 +23,14 @@ static int g_iAreas;
 static int g_iLinks;
 static float g_fCornerA[NAV_MAX_AREAS][3];		// Lowest x and y
 static float g_fCornerB[NAV_MAX_AREAS][3];		// Highest x and y
+static float g_fCornerC[NAV_MAX_AREAS];			// Height of the corner at the highest x and lowest y
+static float g_fCornerD[NAV_MAX_AREAS];			// Height of the corner at the lowest x and highest y
+static bool g_bCrouch[NAV_MAX_AREAS];
+static bool g_bBusy[NAV_MAX_AREAS];				// NavField_Aside goes around these
 static int g_iFirstLink[NAV_MAX_AREAS + 1];
 static int g_iLinkTo[NAV_MAX_LINKS];
+static int g_iFirstBack[NAV_MAX_AREAS + 1];		// The same links the other way round: who leads here?
+static int g_iBackFrom[NAV_MAX_LINKS];
 static int g_iAreaOfId[NAV_MAX_ID];
 
 static float g_fCost[NAV_FIELDS][NAV_MAX_AREAS];
@@ -149,7 +158,16 @@ static bool Nav_ReadArea(File file, int area, int version, int subVersion)
 		return false;
 	}
 	g_iAreaOfId[id] = area;
-	Nav_Skip(file, version >= 13 ? 4 : 2);		// Attributes
+	int attributes;
+	if (version >= 13)
+	{
+		file.ReadInt32(attributes);
+	}
+	else
+	{
+		file.ReadUint16(attributes);
+	}
+	g_bCrouch[area] = (attributes & 1) != 0;
 	float corners[8];
 	if (file.Read(corners, sizeof(corners), 4) != sizeof(corners))
 	{
@@ -160,6 +178,8 @@ static bool Nav_ReadArea(File file, int area, int version, int subVersion)
 		g_fCornerA[area][i] = corners[i];
 		g_fCornerB[area][i] = corners[i + 3];
 	}
+	g_fCornerC[area] = corners[6];
+	g_fCornerD[area] = corners[7];
 	g_iFirstLink[area] = g_iLinks;
 	for (int direction = 0; direction < 4; direction++)
 	{
@@ -237,6 +257,28 @@ static void Nav_ResolveLinks()
 	}
 	g_iFirstLink[g_iAreas] = kept;
 	g_iLinks = kept;
+
+	for (int area = 0; area <= g_iAreas; area++)
+	{
+		g_iFirstBack[area] = 0;
+	}
+	for (int link = 0; link < g_iLinks; link++)
+	{
+		g_iFirstBack[g_iLinkTo[link]]++;
+	}
+	int sum;
+	for (int area = 0; area <= g_iAreas; area++)
+	{
+		sum += g_iFirstBack[area];
+		g_iFirstBack[area] = sum;		// Where the next area begins; filled from the back
+	}
+	for (int area = 0; area < g_iAreas; area++)
+	{
+		for (int link = g_iFirstLink[area]; link < g_iFirstLink[area + 1]; link++)
+		{
+			g_iBackFrom[--g_iFirstBack[g_iLinkTo[link]]] = area;
+		}
+	}
 }
 
 void Nav_Center(int area, float center[3])
@@ -251,6 +293,81 @@ void Nav_Size(int area, float &x, float &y)
 {
 	x = g_fCornerB[area][0] - g_fCornerA[area][0];
 	y = g_fCornerB[area][1] - g_fCornerA[area][1];
+}
+
+bool Nav_IsCrouch(int area)
+{
+	return g_bCrouch[area];
+}
+
+void Nav_SetBusy(int area, bool busy)
+{
+	g_bBusy[area] = busy;
+}
+
+bool Nav_IsBusy(int area)
+{
+	return g_bBusy[area];
+}
+
+bool Nav_Contains(int area, const float origin[3])
+{
+	return origin[0] >= g_fCornerA[area][0] && origin[0] <= g_fCornerB[area][0] && origin[1] >= g_fCornerA[area][1]
+		&& origin[1] <= g_fCornerB[area][1] && FloatAbs(origin[2] - Nav_Height(area, origin[0], origin[1])) < 90.0;
+}
+
+// How high the ground is, on an area that may be a slope.
+float Nav_Height(int area, float x, float y)
+{
+	float wide, deep;
+	Nav_Size(area, wide, deep);
+	float u = wide > 0.0 ? Nav_Clamp((x - g_fCornerA[area][0]) / wide, 0.0, 1.0) : 0.0;
+	float v = deep > 0.0 ? Nav_Clamp((y - g_fCornerA[area][1]) / deep, 0.0, 1.0) : 0.0;
+	float north = g_fCornerA[area][2] + u * (g_fCornerC[area] - g_fCornerA[area][2]);
+	float south = g_fCornerD[area] + u * (g_fCornerB[area][2] - g_fCornerD[area]);
+	return north + v * (south - north);
+}
+
+// The point of an area that is closest to a place, a bit away from the edges.
+void Nav_Toward(int area, const float from[3], float point[3])
+{
+	for (int i = 0; i < 2; i++)
+	{
+		float margin = (g_fCornerB[area][i] - g_fCornerA[area][i]) * 0.5;
+		margin = margin < 20.0 ? margin : 20.0;
+		point[i] = Nav_Clamp(from[i], g_fCornerA[area][i] + margin, g_fCornerB[area][i] - margin);
+	}
+	point[2] = Nav_Height(area, point[0], point[1]);
+}
+
+// Where to walk to get from one area into the next: just behind the edge they share.
+void Nav_Through(int area, int next, const float from[3], float point[3])
+{
+	for (int i = 0; i < 2; i++)
+	{
+		float low = g_fCornerA[next][i];
+		float high = g_fCornerB[next][i];
+		float middle = (g_fCornerA[area][i] + g_fCornerB[area][i]) * 0.5;
+		float sharedLow = low > g_fCornerA[area][i] ? low : g_fCornerA[area][i];
+		float sharedHigh = high < g_fCornerB[area][i] ? high : g_fCornerB[area][i];
+		float margin;
+		if (sharedHigh - sharedLow > 1.0)
+		{
+			margin = (sharedHigh - sharedLow) * 0.5;
+			margin = margin < 24.0 ? margin : 24.0;
+			point[i] = Nav_Clamp(from[i], sharedLow + margin, sharedHigh - margin);
+			continue;
+		}
+		margin = (high - low) * 0.5;
+		margin = margin < 24.0 ? margin : 24.0;
+		point[i] = Nav_Clamp(middle, low + margin, high - margin);
+	}
+	point[2] = Nav_Height(next, point[0], point[1]);
+}
+
+static float Nav_Clamp(float value, float low, float high)
+{
+	return value < low ? low : (value > high ? high : value);
 }
 
 int Nav_FirstLink(int area)
@@ -273,27 +390,37 @@ int Nav_From(int field, int area)
 	return g_iFrom[field][area];
 }
 
-// The area a place is on, or the closest one within the reach.
-int Nav_Nearest(const float origin[3], float reach = 300.0)
+// The area a place is on, or the closest one within the reach. Looking first where the
+// player was last time saves most of the work.
+int Nav_Nearest(const float origin[3], float reach = 300.0, int last = NAV_NONE)
 {
+	if (last >= 0 && last < g_iAreas)
+	{
+		if (Nav_Contains(last, origin))
+		{
+			return last;
+		}
+		for (int link = g_iFirstLink[last]; link < g_iFirstLink[last + 1]; link++)
+		{
+			if (Nav_Contains(g_iLinkTo[link], origin))
+			{
+				return g_iLinkTo[link];
+			}
+		}
+	}
 	int best = NAV_NONE;
 	float bestDistance = reach;
 	for (int area = 0; area < g_iAreas; area++)
 	{
-		float place[3];
-		for (int i = 0; i < 2; i++)
+		if (origin[0] < g_fCornerA[area][0] - bestDistance || origin[0] > g_fCornerB[area][0] + bestDistance
+			|| origin[1] < g_fCornerA[area][1] - bestDistance || origin[1] > g_fCornerB[area][1] + bestDistance)
 		{
-			place[i] = origin[i];
-			if (place[i] < g_fCornerA[area][i])
-			{
-				place[i] = g_fCornerA[area][i];
-			}
-			else if (place[i] > g_fCornerB[area][i])
-			{
-				place[i] = g_fCornerB[area][i];
-			}
+			continue;
 		}
-		place[2] = (g_fCornerA[area][2] + g_fCornerB[area][2]) * 0.5;
+		float place[3];
+		place[0] = Nav_Clamp(origin[0], g_fCornerA[area][0], g_fCornerB[area][0]);
+		place[1] = Nav_Clamp(origin[1], g_fCornerA[area][1], g_fCornerB[area][1]);
+		place[2] = Nav_Height(area, place[0], place[1]);
 		float distance = GetVectorDistance(origin, place);
 		if (distance < bestDistance)
 		{
@@ -304,8 +431,9 @@ int Nav_Nearest(const float origin[3], float reach = 300.0)
 	return best;
 }
 
-// Fills a field: how far every area is to walk from the closest of the starts.
-void Nav_Flood(int field, const int[] starts, int count, float limit = NAV_FAR)
+// Fills a field: how far every area is to walk from the closest of the starts. With "back"
+// it is how far it is to walk TO the starts, and Nav_From is the next area on that way.
+void Nav_Flood(int field, const int[] starts, int count, float limit = NAV_FAR, bool back = false)
 {
 	for (int area = 0; area < g_iAreas; area++)
 	{
@@ -328,12 +456,18 @@ void Nav_Flood(int field, const int[] starts, int count, float limit = NAV_FAR)
 		}
 		float center[3];
 		Nav_Center(area, center);
-		for (int link = g_iFirstLink[area]; link < g_iFirstLink[area + 1]; link++)
+		int end = back ? g_iFirstBack[area + 1] : g_iFirstLink[area + 1];
+		for (int link = back ? g_iFirstBack[area] : g_iFirstLink[area]; link < end; link++)
 		{
-			int to = g_iLinkTo[link];
+			int to = back ? g_iBackFrom[link] : g_iLinkTo[link];
 			float next[3];
 			Nav_Center(to, next);
-			float total = cost + GetVectorDistance(center, next);
+			float step = GetVectorDistance(center, next);
+			if (field == NavField_Aside && g_bBusy[to])
+			{
+				step *= 4.0;
+			}
+			float total = cost + step;
 			if (total < g_fCost[field][to] && total <= limit && g_iHeap < NAV_MAX_LINKS)
 			{
 				g_fCost[field][to] = total;

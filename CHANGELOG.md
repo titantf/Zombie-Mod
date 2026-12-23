@@ -4,6 +4,9 @@
 
 - Human bots spread out over the classes around what real players play, with an Engineer and a Medic first.
 - They choose a place to hold and their Engineers build there during the setup.
+- In the round they hold that place together: everyone has a post, steps back from zombies and returns after getting health or ammo.
+- They move along when most real players go somewhere else.
+- Zombie bots hunt the nearest human along the navigation mesh, and one in three goes around the others.
 - New settings: `zm_bots` and `zm_bot_engineers`.
 
 ## 1.0
