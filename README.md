@@ -1,3 +1,5 @@
+<p align="center"><a href="https://titan.tf"><img src=".github/banner.webp" alt="Zombie Mod: the last humans hold out against infected mercenaries" width="100%" /></a></p>
+
 # Zombie Mod
 
 Humans against zombies for Team Fortress 2, from [titan.tf](https://titan.tf). Everyone starts as a human and builds a defence. When the setup ends, a few players turn into alpha zombies. Every human they catch joins them. The humans win if one of them is still alive when the time runs out.
