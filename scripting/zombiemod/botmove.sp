@@ -9,6 +9,11 @@
 #define MOVE_LEASH_HUNGRY 1600.0	// The same while they need health or ammo
 #define MOVE_STEP_BACK 260.0		// Humans walk away from a zombie that is closer
 #define MOVE_BLOCKS 24
+#define MOVE_GIVE_UP 5.0			// Seconds of hitting something before a zombie moves on
+#define MOVE_GATHER_NEAR 700.0		// Zombies wait for each other between these walking distances
+#define MOVE_GATHER_FAR 2500.0
+#define MOVE_GATHER_TIME 10.0		// The first one never waits longer
+#define MOVE_RUSH_TIME 12.0			// Seconds in which nobody waits
 
 enum
 {
@@ -35,6 +40,10 @@ enum struct BotMind
 	float freeUntil;		// After getting stuck the game's own bot gets a try
 	float place[3];			// Where it was when it last got ahead
 	float placeTime;
+	int next;				// The area it walks into, when it follows a field
+	float busySince;		// Hitting something since then
+	float ignoreUntil;		// It hit something in vain, so it follows the field for a while
+	float waitSince;		// Waiting for other zombies since then
 }
 
 static BotMind g_Mind[MAXPLAYERS + 1];
@@ -43,11 +52,15 @@ static bool g_bHunt;				// The fields for the running round are filled
 static int g_iTurn;
 static int g_iFloods;				// Goes up with every round, so an old timer stops
 static int g_iBlock[MOVE_BLOCKS];	// Buildings of the humans
-static bool g_bBlockSentry[MOVE_BLOCKS];
+static int g_iBlockKind[MOVE_BLOCKS];		// 0 sentry, 1 dispenser, 2 teleporter
 static float g_fBlock[MOVE_BLOCKS][3];
 static int g_iBlocks;
 static int g_iStuck;
 static float g_fSlowest;			// Longest flood of this round in ms
+static float g_fRushUntil;
+static int g_iRushes;
+static float g_fStuck[16][3];		// The first places where bots got stuck, and how often
+static int g_iStuckHere[16];
 
 void BotMove_Clear()
 {
@@ -57,6 +70,12 @@ void BotMove_Clear()
 	g_iBlocks = 0;
 	g_iStuck = 0;
 	g_fSlowest = 0.0;
+	g_fRushUntil = 0.0;
+	g_iRushes = 0;
+	for (int i = 0; i < sizeof(g_iStuckHere); i++)
+	{
+		g_iStuckHere[i] = 0;
+	}
 	for (int client = 1; client <= MaxClients; client++)
 	{
 		g_Mind[client].mode = Move_Free;
@@ -66,6 +85,10 @@ void BotMove_Clear()
 		g_Mind[client].nextThink = 0.0;
 		g_Mind[client].freeUntil = 0.0;
 		g_Mind[client].placeTime = 0.0;
+		g_Mind[client].next = NAV_NONE;
+		g_Mind[client].busySince = 0.0;
+		g_Mind[client].ignoreUntil = 0.0;
+		g_Mind[client].waitSince = 0.0;
 	}
 }
 
@@ -118,6 +141,7 @@ public Action Timer_Flood(Handle timer, any floods)
 	if (g_cvBots.BoolValue)
 	{
 		BotMove_Flood(++g_iTurn % 2);
+		BotMove_CheckGathering();
 	}
 	return Plugin_Continue;
 }
@@ -238,7 +262,7 @@ static void BotMove_FindBlocks()
 				continue;
 			}
 			g_iBlock[g_iBlocks] = EntIndexToEntRef(building);
-			g_bBlockSentry[g_iBlocks] = i == 0;
+			g_iBlockKind[g_iBlocks] = i;
 			GetEntPropVector(building, Prop_Send, "m_vecOrigin", g_fBlock[g_iBlocks]);
 			g_iBlocks++;
 		}
@@ -313,6 +337,7 @@ static void BotMove_Think(int client, float now)
 	g_Mind[client].attack = false;
 	g_Mind[client].jump = false;
 	g_Mind[client].duck = false;
+	g_Mind[client].next = NAV_NONE;
 	if (now < g_Mind[client].freeUntil)
 	{
 		return;
@@ -326,7 +351,7 @@ static void BotMove_Think(int client, float now)
 	}
 	if (IsZombie(client))
 	{
-		BotMove_Zombie(client, origin);
+		BotMove_Zombie(client, origin, now);
 	}
 	else if (g_bHome && IsHuman(client))
 	{
@@ -341,6 +366,19 @@ static void BotMove_Think(int client, float now)
 		g_Mind[client].place = origin;
 		g_Mind[client].placeTime = now;
 	}
+	if (!g_Mind[client].attack)
+	{
+		g_Mind[client].busySince = 0.0;
+	}
+	else if (g_Mind[client].busySince == 0.0)
+	{
+		g_Mind[client].busySince = now;
+	}
+	else if (now - g_Mind[client].busySince > MOVE_GIVE_UP)
+	{
+		g_Mind[client].busySince = 0.0;
+		g_Mind[client].ignoreUntil = now + 4.0;
+	}
 }
 
 static void BotMove_CheckStuck(int client, const float origin[3], float now)
@@ -353,7 +391,12 @@ static void BotMove_CheckStuck(int client, const float origin[3], float now)
 	}
 	else if (since > 2.5)
 	{
-		g_iStuck++;
+		BotMove_NoteStuck(origin);
+		if (g_Mind[client].next != NAV_NONE)
+		{
+			Nav_Avoid(g_Mind[client].next);
+		}
+		g_Mind[client].ignoreUntil = now + 5.0;
 		g_Mind[client].mode = Move_Free;
 		g_Mind[client].freeUntil = now + 1.5;
 		g_Mind[client].placeTime = now + 1.5;
@@ -364,21 +407,42 @@ static void BotMove_CheckStuck(int client, const float origin[3], float now)
 	}
 }
 
+static void BotMove_NoteStuck(const float origin[3])
+{
+	g_iStuck++;
+	for (int i = 0; i < sizeof(g_iStuckHere); i++)
+	{
+		if (g_iStuckHere[i] == 0)
+		{
+			g_fStuck[i] = origin;
+		}
+		if (GetVectorDistance(g_fStuck[i], origin) < 150.0)
+		{
+			g_iStuckHere[i]++;
+			return;
+		}
+	}
+}
+
 // ---- Zombies
 
-static void BotMove_Zombie(int client, const float origin[3])
+static void BotMove_Zombie(int client, const float origin[3], float now)
 {
+	bool waited = g_Mind[client].waitSince > 0.0;
+	float waitSince = g_Mind[client].waitSince;
+	g_Mind[client].waitSince = 0.0;
 	if (g_State != ZMState_Running || !g_bHunt)
 	{
 		return;
 	}
-	if (BotMove_AttackBuilding(client, origin, 90.0, 250.0))
+	bool ignore = now < g_Mind[client].ignoreUntil;
+	if (!ignore && BotMove_AttackBuilding(client, origin))
 	{
 		return;
 	}
 	float there[3];
 	int human = BotMove_NearestEnemy(client, origin, 700.0, there);
-	if (human > 0 && FloatAbs(there[2] - origin[2]) < 100.0 && BotMove_IsStraight(origin, there))
+	if (!ignore && human > 0 && FloatAbs(there[2] - origin[2]) < 100.0 && BotMove_IsStraight(origin, there))
 	{
 		BotMove_RunAt(client, origin, there, 60.0);
 		return;
@@ -401,10 +465,73 @@ static void BotMove_Zombie(int client, const float origin[3])
 		}
 		return;
 	}
+	if (human == 0 && now >= g_fRushUntil && BotMove_IsGatherPlace(client, origin, area, Nav_From(field, area)))
+	{
+		g_Mind[client].waitSince = waited ? waitSince : now;
+		g_Mind[client].mode = Move_Stand;
+		return;
+	}
 	BotMove_Follow(client, origin, field);
 	g_Mind[client].look = true;
 	g_Mind[client].aim = g_Mind[client].goal;
 	g_Mind[client].aim[2] += 60.0;
+}
+
+// The last place on the way that no human sees.
+static bool BotMove_IsGatherPlace(int client, const float origin[3], int area, int next)
+{
+	float cost = Nav_Cost(NavField_Hunt, area);
+	if (cost < MOVE_GATHER_NEAR || cost > MOVE_GATHER_FAR)
+	{
+		return false;
+	}
+	float ahead[3], place[3];
+	Nav_Center(next, ahead);
+	bool seen = cost < MOVE_GATHER_NEAR + 300.0;
+	for (int other = 1; other <= MaxClients; other++)
+	{
+		if (other == client || !IsLivingHuman(other))
+		{
+			continue;
+		}
+		GetClientAbsOrigin(other, place);
+		if (GetVectorDistance(origin, place) > MOVE_GATHER_FAR)
+		{
+			continue;
+		}
+		if (BotMove_InSight(origin, place))
+		{
+			return false;
+		}
+		seen = seen || BotMove_InSight(ahead, place);
+	}
+	return seen;
+}
+
+// Most of the zombies are here, or the first one waited long enough: go.
+static void BotMove_CheckGathering()
+{
+	float now = GetGameTime();
+	int waiting, zombies;
+	float first = now;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!IsPlaying(client) || !IsFakeClient(client) || !IsZombie(client) || !IsPlayerAlive(client))
+		{
+			continue;
+		}
+		zombies++;
+		if (g_Mind[client].waitSince > 0.0)
+		{
+			waiting++;
+			first = g_Mind[client].waitSince < first ? g_Mind[client].waitSince : first;
+		}
+	}
+	if (waiting > 0 && (waiting * 10 >= zombies * 6 || now - first > MOVE_GATHER_TIME))
+	{
+		g_fRushUntil = now + MOVE_RUSH_TIME;
+		g_iRushes++;
+	}
 }
 
 static void BotMove_RunAt(int client, const float origin[3], const float there[3], float height)
@@ -420,18 +547,21 @@ static void BotMove_RunAt(int client, const float origin[3], const float there[3
 }
 
 // A sentry gun close by comes first, other buildings only when they are in the way.
-static bool BotMove_AttackBuilding(int client, const float origin[3], float reach, float sentryReach)
+static bool BotMove_AttackBuilding(int client, const float origin[3])
 {
 	for (int i = 0; i < g_iBlocks; i++)
 	{
 		float distance = GetVectorDistance(origin, g_fBlock[i]);
-		if (distance > (g_bBlockSentry[i] ? sentryReach : reach) || EntRefToEntIndex(g_iBlock[i]) <= MaxClients)
+		if (distance > (g_iBlockKind[i] == 0 ? 250.0 : 90.0) || EntRefToEntIndex(g_iBlock[i]) <= MaxClients)
 		{
 			continue;
 		}
 		if (FloatAbs(g_fBlock[i][2] - origin[2]) < 60.0 && BotMove_IsStraight(origin, g_fBlock[i]))
 		{
-			BotMove_RunAt(client, origin, g_fBlock[i], 25.0);
+			// A teleporter is so flat that a swing only reaches it from a crouch
+			bool flat = g_iBlockKind[i] == 2;
+			BotMove_RunAt(client, origin, g_fBlock[i], flat ? 10.0 : 40.0);
+			g_Mind[client].duck = flat;
 			return true;
 		}
 	}
@@ -487,7 +617,8 @@ static void BotMove_ToPost(int client, const float origin[3])
 		return;
 	}
 	int area = g_Mind[client].area;
-	if (Nav_From(NavField_Home, area) == NAV_NONE || (distance < 700.0 && BotMove_IsStraight(origin, g_Mind[client].post)))
+	if (Nav_From(NavField_Home, area) == NAV_NONE || (distance < 700.0 && GetGameTime() >= g_Mind[client].ignoreUntil
+		&& BotMove_IsStraight(origin, g_Mind[client].post)))
 	{
 		g_Mind[client].mode = Move_Walk;
 		g_Mind[client].goal = g_Mind[client].post;
@@ -560,6 +691,7 @@ static void BotMove_Follow(int client, const float origin[3], int field)
 			Nav_Through(next, after, origin, goal);
 		}
 	}
+	g_Mind[client].next = next;
 	g_Mind[client].duck = Nav_IsCrouch(area) || Nav_IsCrouch(next);
 	g_Mind[client].mode = Move_Walk;
 	g_Mind[client].goal = goal;
@@ -659,5 +791,16 @@ public bool BotMove_TraceMap(int entity, int mask)
 
 void BotMove_Report()
 {
-	LogMessage("Bots: got stuck %d times, the slowest look at the map took %.1f ms.", g_iStuck, g_fSlowest);
+	LogMessage("Bots: got stuck %d times, the zombies attacked in %d waves, the slowest look at the map took %.1f ms.", g_iStuck,
+		g_iRushes, g_fSlowest);
+	int worst;
+	for (int i = 1; i < sizeof(g_iStuckHere); i++)
+	{
+		worst = g_iStuckHere[i] > g_iStuckHere[worst] ? i : worst;
+	}
+	if (g_iStuckHere[worst] > 3)
+	{
+		LogMessage("Bots: %d of these were around %.0f %.0f %.0f.", g_iStuckHere[worst], g_fStuck[worst][0], g_fStuck[worst][1],
+			g_fStuck[worst][2]);
+	}
 }

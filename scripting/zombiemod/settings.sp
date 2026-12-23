@@ -25,6 +25,7 @@ ConVar g_cvZombieGibs;
 ConVar g_cvZombieHeads;
 ConVar g_cvAlphaScale;
 ConVar g_cvAlphaMinHealth;
+ConVar g_cvAlphaSpawn;
 ConVar g_cvFastBuild;
 ConVar g_cvMaxSentries;
 ConVar g_cvSelfDamage;
@@ -78,6 +79,7 @@ void Settings_Create()
 	g_cvZombieHeads = CreateConVar("zm_zombie_heads", "1", "Headshots take the head off a zombie.", _, true, 0.0, true, 1.0);
 	g_cvAlphaScale = CreateConVar("zm_alpha_scale", "1.1", "Size of an alpha.", _, true, 0.5, true, 2.0);
 	g_cvAlphaMinHealth = CreateConVar("zm_alpha_min_health", "400", "Lowest full health of an alpha. It grows with the number of humans.", _, true, 1.0);
+	g_cvAlphaSpawn = CreateConVar("zm_alpha_spawn", "1", "Alphas start at the zombies' spawn. 0: nobody, they turn where they stand. 1: only bots. 2: everyone.", _, true, 0.0, true, 2.0);
 	g_cvFastBuild = CreateConVar("zm_fast_build", "1", "Buildings are cheap, quick and fully upgraded by a single hit during the setup.", _, true, 0.0, true, 1.0);
 	g_cvMaxSentries = CreateConVar("zm_max_sentries", "3", "Sentry guns the humans can have at one time. 0: no limit.", _, true, 0.0);
 	g_cvSelfDamage = CreateConVar("zm_self_damage", "0", "Players hurt themselves with their own explosions.", _, true, 0.0, true, 1.0);

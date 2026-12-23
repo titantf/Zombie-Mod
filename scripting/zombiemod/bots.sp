@@ -75,6 +75,10 @@ void Bots_OnSetup()
 		return;
 	}
 	Bots_SpreadClasses();
+	if (g_bMesh)
+	{
+		Nav_ForgetAvoided();		// Other doors may be open in this round
+	}
 	if (!g_bMesh || !Bots_MeasureMap())
 	{
 		return;
@@ -494,35 +498,20 @@ static int Bots_NextSpot(int hold, const float spots[BOTS_MAX_SPOTS + 1][3], int
 	return best;
 }
 
-// Every human bot that fights gets its own place to stand, in sight of the middle.
+// Every human bot that fights gets its own place to stand: in sight of the middle, and when
+// there are too few of those, anywhere in the place.
 static int Bots_GivePosts(int hold)
 {
 	float posts[BOTS_MAX_POSTS][3];
-	int count;
-	int start = GetRandomInt(0, Nav_Count() - 1);
-	for (int i = 0; i < Nav_Count() && count < BOTS_MAX_POSTS; i++)
+	int wanted;
+	for (int client = 1; client <= MaxClients; client++)
 	{
-		int area = (start + i) % Nav_Count();
-		float x, y, ground[3];
-		if (Nav_Cost(NavField_Near, area) > BOTS_HOLD_REACH * 0.75)
-		{
-			continue;
-		}
-		Nav_Size(area, x, y);
-		Nav_Center(area, ground);
-		if (x < 50.0 || y < 50.0 || Nav_IsCrouch(area) || !Bots_IsClear(hold, ground))
-		{
-			continue;
-		}
-		bool apart = true;
-		for (int j = 0; j < count && apart; j++)
-		{
-			apart = GetVectorDistance(ground, posts[j]) > 75.0;
-		}
-		if (apart)
-		{
-			posts[count++] = ground;
-		}
+		wanted += BotMove_WantsPost(client) ? 1 : 0;
+	}
+	int count = Bots_FindPosts(hold, posts, 0, BOTS_HOLD_REACH * 0.75, true);
+	if (count < wanted)
+	{
+		count = Bots_FindPosts(hold, posts, count, BOTS_HOLD_REACH, false);
 	}
 	int given;
 	for (int client = 1; client <= MaxClients && given < count; client++)
@@ -537,7 +526,47 @@ static int Bots_GivePosts(int hold)
 	return given;
 }
 
-static bool Bots_IsClear(int hold, float origin[3])
+// A big area has room for several posts.
+static int Bots_FindPosts(int hold, float posts[BOTS_MAX_POSTS][3], int count, float reach, bool sight)
+{
+	int start = GetRandomInt(0, Nav_Count() - 1);
+	for (int i = 0; i < Nav_Count() && count < BOTS_MAX_POSTS; i++)
+	{
+		int area = (start + i) % Nav_Count();
+		float x, y;
+		Nav_Size(area, x, y);
+		if (Nav_Cost(NavField_Near, area) > reach || x < 50.0 || y < 50.0 || Nav_IsCrouch(area))
+		{
+			continue;
+		}
+		int wide = x < 200.0 ? 1 : (x < 500.0 ? RoundToFloor(x / 100.0) : 5);
+		int deep = y < 200.0 ? 1 : (y < 500.0 ? RoundToFloor(y / 100.0) : 5);
+		float corner[3];
+		Nav_Center(area, corner);
+		corner[0] -= x * 0.5;
+		corner[1] -= y * 0.5;
+		for (int part = 0; part < wide * deep && count < BOTS_MAX_POSTS; part++)
+		{
+			float ground[3];
+			ground[0] = corner[0] + x * (float(part % wide) + 0.5) / float(wide);
+			ground[1] = corner[1] + y * (float(part / wide) + 0.5) / float(deep);
+			ground[2] = Nav_Height(area, ground[0], ground[1]);
+			bool apart = true;
+			for (int j = 0; j < count && apart; j++)
+			{
+				apart = GetVectorDistance(ground, posts[j]) > 75.0;
+			}
+			if (apart && Bots_IsClear(hold, ground, sight))
+			{
+				posts[count++] = ground;
+			}
+		}
+	}
+	return count;
+}
+
+// Level, dry and free of walls, and on request in sight of the middle.
+static bool Bots_IsClear(int hold, float origin[3], bool sight = true)
 {
 	static const float mins[3] = { -34.0, -34.0, 0.0 };
 	static const float maxs[3] = { 34.0, 34.0, 70.0 };
@@ -563,6 +592,10 @@ static bool Bots_IsClear(int hold, float origin[3])
 	if (TR_DidHit())
 	{
 		return false;
+	}
+	if (!sight)
+	{
+		return true;
 	}
 	// In sight of the middle, so the sentries and the players cover each other
 	Nav_Center(hold, to);

@@ -27,6 +27,7 @@ static float g_fCornerC[NAV_MAX_AREAS];			// Height of the corner at the highest
 static float g_fCornerD[NAV_MAX_AREAS];			// Height of the corner at the lowest x and highest y
 static bool g_bCrouch[NAV_MAX_AREAS];
 static bool g_bBusy[NAV_MAX_AREAS];				// NavField_Aside goes around these
+static float g_fAvoid[NAV_MAX_AREAS];			// Extra distance, where bots got stuck
 static int g_iFirstLink[NAV_MAX_AREAS + 1];
 static int g_iLinkTo[NAV_MAX_LINKS];
 static int g_iFirstBack[NAV_MAX_AREAS + 1];		// The same links the other way round: who leads here?
@@ -127,6 +128,7 @@ static bool Nav_Read(File file, char[] reason, int length)
 	}
 	g_iFirstLink[count] = g_iLinks;
 	g_iAreas = count;
+	Nav_ForgetAvoided();
 	return true;
 }
 
@@ -310,6 +312,21 @@ bool Nav_IsBusy(int area)
 	return g_bBusy[area];
 }
 
+// A bot did not get through here: the next ways go around it, when there is one.
+void Nav_Avoid(int area)
+{
+	g_fAvoid[area] += 1500.0;
+	g_fAvoid[area] = g_fAvoid[area] > 4500.0 ? 4500.0 : g_fAvoid[area];
+}
+
+void Nav_ForgetAvoided()
+{
+	for (int area = 0; area < g_iAreas; area++)
+	{
+		g_fAvoid[area] = 0.0;
+	}
+}
+
 bool Nav_Contains(int area, const float origin[3])
 {
 	return origin[0] >= g_fCornerA[area][0] && origin[0] <= g_fCornerB[area][0] && origin[1] >= g_fCornerA[area][1]
@@ -467,7 +484,7 @@ void Nav_Flood(int field, const int[] starts, int count, float limit = NAV_FAR, 
 			{
 				step *= 4.0;
 			}
-			float total = cost + step;
+			float total = cost + step + g_fAvoid[to];
 			if (total < g_fCost[field][to] && total <= limit && g_iHeap < NAV_MAX_LINKS)
 			{
 				g_fCost[field][to] = total;

@@ -18,9 +18,10 @@ bool Infect(int client, int attacker, bool alpha)
 	g_Player[client].role = alpha ? ZMRole_Alpha : ZMRole_Zombie;
 
 	bool inPlace = IsPlayerAlive(client);
+	bool away = alpha && (g_cvAlphaSpawn.IntValue == 2 || (g_cvAlphaSpawn.IntValue == 1 && IsFakeClient(client)));
 	if (inPlace)
 	{
-		Infect_InPlace(client);
+		Infect_Change(client, away);
 	}
 	else
 	{
@@ -54,13 +55,13 @@ bool Infect(int client, int attacker, bool alpha)
 		Sound_At(client, "infected");
 		Api_Call(g_hOnInfected, client, attacker, _, 2);
 	}
-	Infect_Log(client, attacker, alpha, inPlace);
+	Infect_Log(client, attacker, alpha, away ? "at the spawn" : (inPlace ? "on the spot" : "after a death"));
 	Round_QueueCheck();
 	return true;
 }
 
-// The player stays where they are and only changes sides.
-static void Infect_InPlace(int client)
+// The player changes sides, and stays where they are unless they go to the zombies' spawn.
+static void Infect_Change(int client, bool away)
 {
 	float origin[3], angles[3], velocity[3];
 	GetClientAbsOrigin(client, origin);
@@ -71,6 +72,10 @@ static void Infect_InPlace(int client)
 	SetTeam(client, TEAM_ZOMBIE);
 	Respawn_PickBotClass(client);
 	TF2_RespawnPlayer(client);
+	if (away)
+	{
+		return;
+	}
 	if (ducked)
 	{
 		SetEntProp(client, Prop_Send, "m_bDucked", 1);
@@ -98,7 +103,7 @@ static void Infect_Feed(int client, int attacker)
 	event.Fire();
 }
 
-static void Infect_Log(int client, int attacker, bool alpha, bool inPlace)
+static void Infect_Log(int client, int attacker, bool alpha, const char[] where)
 {
 	char class[16], by[32] = "nobody";
 	ClassName(TF2_GetPlayerClass(client), class, sizeof(class));
@@ -111,7 +116,7 @@ static void Infect_Log(int client, int attacker, bool alpha, bool inPlace)
 		}
 	}
 	LogMessage("%s: %s%s, by %s, %s. Humans %d, zombies %d, %d s left.", alpha ? "Alpha" : "Infected", class,
-		IsFakeClient(client) ? " bot" : "", by, inPlace ? "on the spot" : "after a death", CountLivingHumans(), CountZombies(),
+		IsFakeClient(client) ? " bot" : "", by, where, CountLivingHumans(), CountZombies(),
 		g_iTimeLeft);
 }
 

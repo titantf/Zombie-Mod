@@ -14,7 +14,10 @@
 - In the round they hold that place together: everyone has a post, steps back from zombies and returns after getting health or ammo.
 - They move along when most real players go somewhere else.
 - Zombie bots hunt the nearest human along the navigation mesh, and one in three goes around the others.
-- New settings: `zm_bots` and `zm_bot_engineers`.
+- Zombie bots gather out of sight and attack in waves.
+- Bots go around places where one of them got stuck.
+- Alphas that are bots start at the zombies' spawn, not in the middle of the humans.
+- New settings: `zm_bots`, `zm_bot_engineers` and `zm_alpha_spawn`.
 
 ## 1.0
 

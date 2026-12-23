@@ -65,6 +65,7 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_zombie_heads` | `1` | Headshots take the head off a zombie. |
 | `zm_alpha_scale` | `1.1` | Size of an alpha. |
 | `zm_alpha_min_health` | `400` | Lowest full health of an alpha. It grows with the number of humans. |
+| `zm_alpha_spawn` | `1` | Alphas start at the zombies' spawn. 0: nobody, they turn where they stand. 1: only bots. 2: everyone. |
 | `zm_fast_build` | `1` | Buildings are cheap, quick and fully upgraded by a single hit during the setup. |
 | `zm_max_sentries` | `3` | Sentry guns the humans can have at one time. 0: no limit. |
 | `zm_self_damage` | `0` | Players hurt themselves with their own explosions. |
@@ -87,7 +88,7 @@ Bots walk on the map's navigation mesh (`maps/<map>.nav`). TF2 has one for most 
 When the zombies are let loose:
 
 - **Humans stay together.** Every bot that fights has its own post in sight of the middle of the place. It steps back from a zombie that comes close, gets health or ammo when it runs low, and returns to its post. Medics and Engineers stay near. When most real players move somewhere else, the bots move with them.
-- **Zombies hunt.** Zombie bots take the shortest way to the nearest human they can know about, not to Spies who are cloaked or disguised. One in three takes another way than the rest. Sentries close by are attacked first.
+- **Zombies hunt.** Zombie bots take the shortest way to the nearest human they can know about, not to Spies who are cloaked or disguised. One in three takes another way than the rest. They gather around the corner and attack together, instead of one by one. Sentries close by are attacked first. Where a bot gets stuck, the others look for another way.
 
 On a map without a navigation mesh bots cannot walk. They still spread out over the classes, and nothing breaks. The server log says which classes were picked, where the place is, what was built, how long the humans lasted and how many stayed at the place.
 

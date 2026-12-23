@@ -67,7 +67,9 @@ mkdir -p $SM/logs $TF/cfg/sourcemod
 chown -R tf2:tf2 $TF/addons $TF/cfg $TF/maps
 printf '%s\n' 'hostname "zombie mod test"' 'sv_lan 1' 'mp_timelimit 0' 'mp_winlimit 0' 'mp_maxrounds 0' \
 	'tf_allow_server_hibernation 0' 'log on' 'sv_logecho 1' 'sv_logfile 0' "tf_bot_quota $BOTS" 'tf_bot_quota_mode normal' \
-	'tf_bot_join_after_player 0' 'mp_autoteambalance 0' 'mp_teams_unbalance_limit 0' "zm_bots $SMART" >$TF/cfg/server.cfg
+	'tf_bot_join_after_player 0' 'mp_autoteambalance 0' 'mp_teams_unbalance_limit 0' >$TF/cfg/server.cfg
+# SourceMod runs this file after server.cfg, and writes one with the defaults when there is none
+echo "zm_bots $SMART" >$TF/cfg/sourcemod/zombiemod.cfg
 
 mkfifo $FIFO; : >$LOG
 exec 9<>$FIFO
