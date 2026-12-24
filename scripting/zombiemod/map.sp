@@ -24,9 +24,10 @@ void Map_Prepare()
 	{
 		doors = Map_OpenDoors();
 	}
-	Map_EndTimers();
+	bool setup = Map_EndTimers();
 	Map_ClearGameType();
-	LogMessage("Map ready: %d objective and spawn room entities and %d doors out of the way.", removed, doors);
+	LogMessage("Map ready: %d objective and spawn room entities and %d doors out of the way%s.", removed, doors,
+		setup ? ", the map's own setup time ended" : "");
 }
 
 static int Map_RemoveObjectives()
@@ -44,8 +45,9 @@ static int Map_RemoveObjectives()
 	return removed;
 }
 
-// Gates open when the map's own setup ends, so that is what the map gets told.
-void Map_EndTimers()
+// Gates open when the map's own setup ends, so that is what the map gets told. The game itself has to know too: only
+// the timer ends its setup time, and bots hold their fire for as long as that lasts. True when it was on.
+static bool Map_EndTimers()
 {
 	int entity = -1;
 	while ((entity = FindEntityByClassname(entity, "team_round_timer")) != -1)
@@ -53,6 +55,12 @@ void Map_EndTimers()
 		FireEntityOutput(entity, "OnSetupFinished");
 		RemoveEntity(entity);
 	}
+	bool setup = GameRules_GetProp("m_bInSetup") != 0;
+	if (setup)
+	{
+		GameRules_SetProp("m_bInSetup", 0);
+	}
+	return setup;
 }
 
 static int Map_OpenDoors()

@@ -18,6 +18,7 @@
 - Zombie bots come back a short walk from the humans, where nobody sees them, so the next wave is not a minute away. One that gets no closer for 15 seconds starts again there.
 - Zombie bots push harder while the humans have it easy and ease off while many of them fall early. They also learn from who won the last round, so both sides get a chance on every map.
 - Bots go around places where one of them got stuck.
+- On maps with a setup time of their own, such as `cp_dustbowl`, human bots shoot during the round. The game thought the setup never ended.
 - Alphas that are bots start at the zombies' spawn, not in the middle of the humans.
 - New settings: `zm_bots`, `zm_bot_engineers` and `zm_alpha_spawn`.
 

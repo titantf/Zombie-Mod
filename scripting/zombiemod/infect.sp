@@ -19,9 +19,10 @@ bool Infect(int client, int attacker, bool alpha)
 
 	bool inPlace = IsPlayerAlive(client);
 	bool away = alpha && (g_cvAlphaSpawn.IntValue == 2 || (g_cvAlphaSpawn.IntValue == 1 && IsFakeClient(client)));
+	bool outside;
 	if (inPlace)
 	{
-		Infect_Change(client, away);
+		outside = Infect_Change(client, away);
 	}
 	else
 	{
@@ -55,13 +56,14 @@ bool Infect(int client, int attacker, bool alpha)
 		Sound_At(client, "infected");
 		Api_Call(g_hOnInfected, client, attacker, _, 2);
 	}
-	Infect_Log(client, attacker, alpha, away ? "at the spawn" : (inPlace ? "on the spot" : "after a death"));
+	Infect_Log(client, attacker, alpha, away ? "at the spawn" : (outside ? "sent outside" : (inPlace ? "on the spot" : "after a death")));
 	Round_QueueCheck();
 	return true;
 }
 
 // The player changes sides, and stays where they are unless they go to the zombies' spawn.
-static void Infect_Change(int client, bool away)
+// True when a bot went to a place outside instead.
+static bool Infect_Change(int client, bool away)
 {
 	float origin[3], angles[3], velocity[3];
 	GetClientAbsOrigin(client, origin);
@@ -74,7 +76,7 @@ static void Infect_Change(int client, bool away)
 	TF2_RespawnPlayer(client);
 	if (away)
 	{
-		return;
+		return false;
 	}
 	if (ducked)
 	{
@@ -82,11 +84,13 @@ static void Infect_Change(int client, bool away)
 		SetEntityFlags(client, GetEntityFlags(client) | FL_DUCKING);
 	}
 	// A bot that turns among the humans gets the next ones at once. When that is too much, some start outside.
-	if (IsFakeClient(client) && GetRandomFloat() < BotMove_Push() * -0.25 && BotMove_FindAmbush(client, origin))
+	bool outside = IsFakeClient(client) && GetRandomFloat() < BotMove_Push() * -0.25 && BotMove_FindAmbush(client, origin);
+	if (outside)
 	{
 		velocity = NULL_VECTOR;
 	}
 	TeleportEntity(client, origin, angles, velocity);
+	return outside;
 }
 
 // A line in the kill feed. The "dead ringer" flag tells other plugins that nobody died.
