@@ -73,6 +73,8 @@ static int g_iBack;				// Zombie bots that came back, and how many of them near 
 static int g_iBackNear;
 static int g_iMoved;
 static int g_iMovedSeen;
+static int g_iPushLow;				// The weakest and the strongest push in this round
+static int g_iPushHigh;
 static int g_iPush;				// Above 0 the zombie bots push harder, below 0 less. For one map
 static float g_fClosest;			// Shortest walk between a zombie and a human this round
 static float g_fStuck[16][3];		// The first places where bots got stuck, and how often
@@ -83,9 +85,26 @@ void BotMove_OnMapStart()
 	g_iPush = 0;
 }
 
+// How hard the zombie bots push now: what earlier rounds on this map taught, and how this one goes. A few humans
+// should be left when the clock runs out, so losing many of them early makes the zombies slower at once.
 int BotMove_Push()
 {
-	return g_cvBots.BoolValue && g_cvBotBalance.BoolValue ? g_iPush : 0;
+	if (!g_cvBots.BoolValue || !g_cvBotBalance.BoolValue)
+	{
+		return 0;
+	}
+	int push = g_iPush;
+	int humans = CountLivingHumans();
+	int players = humans + CountZombies();
+	if (g_State == ZMState_Running && players > 0 && g_iTimeFull > 0)
+	{
+		float planned = 0.85 - 0.6 * (1.0 - float(g_iTimeLeft) / float(g_iTimeFull));
+		push += RoundToNearest((float(humans) / float(players) - planned) * 10.0);
+	}
+	push = push > MOVE_PUSH ? MOVE_PUSH : (push < -MOVE_PUSH ? -MOVE_PUSH : push);
+	g_iPushLow = push < g_iPushLow ? push : g_iPushLow;
+	g_iPushHigh = push > g_iPushHigh ? push : g_iPushHigh;
+	return push;
 }
 
 // Both sides should have a chance, on every map and with any number of players.
@@ -124,6 +143,8 @@ void BotMove_Clear()
 	g_iBackNear = 0;
 	g_iMoved = 0;
 	g_iMovedSeen = 0;
+	g_iPushLow = MOVE_PUSH;
+	g_iPushHigh = -MOVE_PUSH;
 	g_fClosest = NAV_FAR;
 	for (int i = 0; i < sizeof(g_iStuckHere); i++)
 	{
@@ -977,6 +998,10 @@ void BotMove_Report()
 		g_iRushes, g_fSlowest);
 	LogMessage("Bots: zombie bots came back %d times, %d of them out of sight near the humans. %d more got no closer and were moved there, %d of them in sight.",
 		g_iBack, g_iBackNear, g_iMoved, g_iMovedSeen);
+	if (g_iPushLow <= g_iPushHigh)
+	{
+		LogMessage("Bots: the zombie bots pushed between %d and %d in this round.", g_iPushLow, g_iPushHigh);
+	}
 	LogMessage("Bots: the closest a zombie bot came to a human was a walk of %.0f units.", g_fClosest);
 	int worst;
 	for (int i = 1; i < sizeof(g_iStuckHere); i++)
