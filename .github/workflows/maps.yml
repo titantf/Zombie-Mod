@@ -46,6 +46,9 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.split.outputs.parts) }}
+    # The whole organisation shares 20 runners: at most two of these at a time, the others wait in line
+    # (titantf/titan#991).
+    concurrency: { group: "try-maps-${{ contains(fromJSON('[1, 3]'), matrix.part.name) && 'a' || 'b' }}", queue: max }
     runs-on: ubuntu-22.04 # the i386 packages of the game server
     timeout-minutes: 330
     steps:
