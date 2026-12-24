@@ -641,6 +641,8 @@ static void Bots_AddHint(const char[] class, const float origin[3], const float 
 	DispatchKeyValueVector(entity, "origin", origin);
 	DispatchKeyValueVector(entity, "angles", angles);
 	DispatchSpawn(entity);
+	// The game reads TeamNum only while it loads a map, and bots look for a capture zone of their own team
+	SetEntProp(entity, Prop_Send, "m_iTeamNum", TEAM_HUMAN);
 	if (StrEqual(class, "func_capturezone"))
 	{
 		SetEntProp(entity, Prop_Send, "m_nSolidType", 0);

@@ -20,6 +20,7 @@
 - Bots go around places where one of them got stuck.
 - On maps with a setup time of their own, such as `cp_dustbowl`, human bots shoot during the round. The game thought the setup never ended.
 - Alphas that are bots start at the zombies' spawn, not in the middle of the humans.
+- Engineers build on maps without control points too, which is most community zombie maps.
 - New settings: `zm_bots`, `zm_bot_engineers` and `zm_alpha_spawn`.
 
 ## 1.0
