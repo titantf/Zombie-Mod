@@ -21,6 +21,9 @@ permissions:
 jobs:
   play:
     name: zm_bots ${{ matrix.smart }}
+    # The whole organisation shares 20 runners: at most two of these at a time, the others wait in line
+    # (titantf/titan#991).
+    concurrency: { group: "live-test-${{ matrix.smart }}", queue: max }
     runs-on: ubuntu-22.04 # it still has the 32-bit packages the server needs
     timeout-minutes: 60
     strategy:
