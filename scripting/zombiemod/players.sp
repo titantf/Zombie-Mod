@@ -157,7 +157,7 @@ static void Players_ZombieDied(int client, int attacker)
 	Api_Call(g_hOnZombieKilled, client, attacker, alpha, 3);
 	if (alpha)
 	{
-		LogMessage("An alpha was killed. It comes back in %.0f s.", g_cvRespawnTime.FloatValue);
+		LogMessage("An alpha was killed. It comes back in %.0f s.", Respawn_Wait(client));
 	}
 }
 

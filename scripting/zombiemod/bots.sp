@@ -31,6 +31,7 @@ void Bots_OnMapStart()
 {
 	g_bHold = false;
 	g_fLastHold = NULL_VECTOR;
+	BotMove_OnMapStart();
 	delete g_hHints;
 	g_hHints = new ArrayList();
 	char reason[64];
@@ -766,5 +767,6 @@ void Bots_OnEnd(int survivors)
 	if (g_bMesh && g_cvBots.BoolValue)
 	{
 		BotMove_Report();
+		BotMove_Learn(survivors, now - g_fReleased);
 	}
 }

@@ -18,6 +18,7 @@ ConVar g_cvRespawnNearBots;
 ConVar g_cvBotFighters;
 ConVar g_cvBots;
 ConVar g_cvBotEngineers;
+ConVar g_cvBotBalance;
 ConVar g_cvLastHuman;
 ConVar g_cvOutline;
 ConVar g_cvZombieLook;
@@ -72,6 +73,7 @@ void Settings_Create()
 	g_cvBotFighters = CreateConVar("zm_bot_fighters", "1", "Zombie bots only play classes that run at the humans (no Engineer, Medic, Sniper or Spy).", _, true, 0.0, true, 1.0);
 	g_cvBots = CreateConVar("zm_bots", "1", "Human bots spread out over the classes, build and hold one place together, and zombie bots hunt them. 0: TF2's own bots.", _, true, 0.0, true, 1.0);
 	g_cvBotEngineers = CreateConVar("zm_bot_engineers", "3", "Most Engineers among the humans that bots fill up to. Never more than zm_max_sentries.", _, true, 0.0);
+	g_cvBotBalance = CreateConVar("zm_bot_balance", "1", "Zombie bots push harder after a round the humans won, and less after one the zombies won.", _, true, 0.0, true, 1.0);
 	g_cvLastHuman = CreateConVar("zm_last_human", "1", "Make the last human stronger.", _, true, 0.0, true, 1.0);
 	g_cvOutline = CreateConVar("zm_outline", "2", "Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised.", _, true, 0.0, true, 2.0);
 	g_cvZombieLook = CreateConVar("zm_zombie_look", "1", "Give zombies TF2's zombie skins with flesh and bones, and Halloween voices.", _, true, 0.0, true, 1.0);

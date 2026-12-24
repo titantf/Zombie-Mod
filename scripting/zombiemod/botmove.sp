@@ -17,6 +17,7 @@
 #define MOVE_RUSH_TIME 12.0			// Seconds in which nobody waits
 #define MOVE_AMBUSH_NEAR 900.0		// Zombie bots come back between these walking distances
 #define MOVE_AMBUSH_FAR 2400.0
+#define MOVE_PUSH 4					// Steps the zombie bots can get stronger or weaker
 #define MOVE_LOST 15.0				// Seconds without getting closer before a zombie bot is moved
 
 enum
@@ -68,8 +69,42 @@ static int g_iRushes;
 static int g_iBack;				// Zombie bots that came back, and how many of them near the humans
 static int g_iBackNear;
 static int g_iMoved;
+static int g_iPush;				// Above 0 the zombie bots push harder, below 0 less. For one map
+static float g_fClosest;			// Shortest walk between a zombie and a human this round
 static float g_fStuck[16][3];		// The first places where bots got stuck, and how often
 static int g_iStuckHere[16];
+
+void BotMove_OnMapStart()
+{
+	g_iPush = 0;
+}
+
+int BotMove_Push()
+{
+	return g_cvBots.BoolValue && g_cvBotBalance.BoolValue ? g_iPush : 0;
+}
+
+// Both sides should have a chance, on every map and with any number of players.
+void BotMove_Learn(int survivors, float lasted)
+{
+	int infections;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		infections += IsClientInGame(client) ? g_Player[client].infections : 0;
+	}
+	int step = survivors > 0 ? 1 : -1;
+	// One side had no chance at all
+	if (survivors > 0 ? infections * 4 < survivors : lasted * 4.0 < float(g_iTimeFull))
+	{
+		step *= 2;
+	}
+	g_iPush += step;
+	g_iPush = g_iPush > MOVE_PUSH ? MOVE_PUSH : (g_iPush < -MOVE_PUSH ? -MOVE_PUSH : g_iPush);
+	if (g_cvBotBalance.BoolValue)
+	{
+		LogMessage("Bots: the zombie bots push at %d in the next round (%d to %d).", g_iPush, -MOVE_PUSH, MOVE_PUSH);
+	}
+}
 
 void BotMove_Clear()
 {
@@ -84,6 +119,7 @@ void BotMove_Clear()
 	g_iBack = 0;
 	g_iBackNear = 0;
 	g_iMoved = 0;
+	g_fClosest = NAV_FAR;
 	for (int i = 0; i < sizeof(g_iStuckHere); i++)
 	{
 		g_iStuckHere[i] = 0;
@@ -581,13 +617,16 @@ bool BotMove_FindAmbush(int client, float origin[3])
 	{
 		return false;
 	}
+	int push = BotMove_Push() > 0 ? BotMove_Push() : 0;
+	float nearest = MOVE_AMBUSH_NEAR - 80.0 * push;
+	float furthest = MOVE_AMBUSH_FAR - 250.0 * push;
 	for (int tries = 0, looked = 0; tries < 1500 && looked < 40; tries++)
 	{
 		int area = GetRandomInt(0, Nav_Count() - 1);
 		float cost = Nav_Cost(NavField_Hunt, area);
 		float x, y;
 		Nav_Size(area, x, y);
-		if (cost < MOVE_AMBUSH_NEAR || cost > MOVE_AMBUSH_FAR || x < 60.0 || y < 60.0 || Nav_IsCrouch(area))
+		if (cost < nearest || cost > furthest || x < 60.0 || y < 60.0 || Nav_IsCrouch(area))
 		{
 			continue;
 		}
@@ -624,14 +663,19 @@ static void BotMove_CheckProgress()
 		}
 		int area = g_Mind[client].area;
 		float cost = area == NAV_NONE ? NAV_FAR : Nav_Cost(NavField_Hunt, area);
+		g_fClosest = cost < g_fClosest ? cost : g_fClosest;
 		if (cost < g_Mind[client].closest - 150.0)
 		{
 			g_Mind[client].closest = cost;
 			g_Mind[client].closestTime = now;
 		}
-		if (g_Mind[client].attack || g_Mind[client].waitSince > 0.0)
+		if (g_Mind[client].attack)
 		{
 			g_Mind[client].closestTime = now;
+		}
+		else if (g_Mind[client].waitSince > 0.0)
+		{
+			g_Mind[client].closestTime += MOVE_FLOOD;		// The clock stands still, or waiting again and again hides a dead end
 		}
 		if (now - g_Mind[client].closestTime < MOVE_LOST)
 		{
@@ -911,6 +955,7 @@ void BotMove_Report()
 		g_iRushes, g_fSlowest);
 	LogMessage("Bots: zombie bots came back %d times, %d of them out of sight near the humans. %d more got no closer and were moved there.",
 		g_iBack, g_iBackNear, g_iMoved);
+	LogMessage("Bots: the closest a zombie bot came to a human was a walk of %.0f units.", g_fClosest);
 	int worst;
 	for (int i = 1; i < sizeof(g_iStuckHere); i++)
 	{

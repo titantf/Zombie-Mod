@@ -57,6 +57,7 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_respawn_near_bots` | `1.0` | The same chance for zombie bots, alphas too. With `zm_bots` they come back a short walk away, out of sight of every human. |
 | `zm_bot_fighters` | `1` | Zombie bots only play classes that run at the humans (no Engineer, Medic, Sniper or Spy). |
 | `zm_bots` | `1` | Human bots spread out over the classes, build and hold one place together, and zombie bots hunt them. 0: TF2's own bots. |
+| `zm_bot_balance` | `1` | Zombie bots push harder after a round the humans won, and less after one the zombies won. Starts new on every map. |
 | `zm_bot_engineers` | `3` | Most Engineers among the humans that bots fill up to. Never more than `zm_max_sentries`. |
 | `zm_last_human` | `1` | Make the last human stronger. |
 | `zm_outline` | `2` | Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised. |
@@ -89,6 +90,7 @@ When the zombies are let loose:
 
 - **Humans stay together.** Every bot that fights has its own post in sight of the middle of the place. It steps back from a zombie that comes close, gets health or ammo when it runs low, and returns to its post. Medics and Engineers stay near. When most real players move somewhere else, the bots move with them.
 - **Zombies hunt.** Zombie bots take the shortest way to the nearest human they can know about, not to Spies who are cloaked or disguised. One in three takes another way than the rest. They gather around the corner and attack together, instead of one by one. Sentries close by are attacked first. Where a bot gets stuck, the others look for another way.
+- **Both sides get a chance.** After a round the humans won, zombie bots come back sooner and closer. After one the zombies won, they wait longer, and some humans that turn into zombies start outside the group.
 
 On a map without a navigation mesh bots cannot walk. They still spread out over the classes, and nothing breaks. The server log says which classes were picked, where the place is, what was built, how long the humans lasted and how many stayed at the place.
 

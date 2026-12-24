@@ -86,10 +86,19 @@ public bool Trace_NotSelf(int entity, int mask, any self)
 	return entity != self;
 }
 
+// Zombie bots wait longer when the zombies win all the time, and shorter when the humans do.
+float Respawn_Wait(int client)
+{
+	float wait = g_cvRespawnTime.FloatValue;
+	int push = IsFakeClient(client) ? BotMove_Push() : 0;
+	wait -= push > 0 ? push * 1.0 : push * 2.5;
+	return wait > 1.0 ? wait : 1.0;
+}
+
 void Respawn_Queue(int client)
 {
 	delete g_Player[client].respawnTimer;
-	float wait = g_State == ZMState_Running ? g_cvRespawnTime.FloatValue : 1.0;
+	float wait = g_State == ZMState_Running ? Respawn_Wait(client) : 1.0;
 	g_Player[client].respawnTimer = CreateTimer(wait, Timer_Respawn, GetClientUserId(client));
 }
 
