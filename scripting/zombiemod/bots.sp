@@ -378,11 +378,29 @@ static bool Bots_RateArea(int area, bool near, const float place[3], int &entran
 	{
 		score += 1500.0;
 	}
+	if (Bots_LowDoor(area))
+	{
+		score += 3000.0;	// Everyone gets stuck in it, and the zombies hardly come through
+	}
 	if (GetVectorDistance(center, g_fLastHold) < 800.0)
 	{
 		score += 800.0;		// Another place than in the last round
 	}
 	return true;
+}
+
+// Does the zombies' way in go through something so low that they have to crouch?
+static bool Bots_LowDoor(int area)
+{
+	float here = Nav_Cost(NavField_Zombies, area);
+	for (int step = area; step != NAV_NONE && here - Nav_Cost(NavField_Zombies, step) < BOTS_HOLD_REACH; step = Nav_From(NavField_Zombies, step))
+	{
+		if (Nav_IsCrouch(step))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 // Areas just outside the place, counted once for everything within a doorway of each other.
