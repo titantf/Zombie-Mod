@@ -1,5 +1,6 @@
 // Dead zombies come back after a short wait: at their spawn, or now and then where
-// humans were a while ago, so the fight does not stop for a long walk.
+// humans were a while ago, so the fight does not stop for a long walk. Zombie bots come back
+// a short walk from the humans, where none of them looks.
 
 #define SPOT_COUNT 64
 #define SPOT_MIN_AGE 20.0
@@ -60,7 +61,7 @@ static bool Respawn_FindSpot(int client, float origin[3])
 	return false;
 }
 
-static bool Respawn_IsFree(int client, const float origin[3])
+bool Respawn_IsFree(int client, const float origin[3])
 {
 	for (int other = 1; other <= MaxClients; other++)
 	{
@@ -116,15 +117,24 @@ void Respawn_Now(int client)
 		Respawn_PickBotClass(client);
 	}
 	TF2_RespawnPlayer(client);
-	if (g_Player[client].role != ZMRole_Zombie || !IsPlayerAlive(client))
+	if (!zombie || !IsPlayerAlive(client))
 	{
 		return;
 	}
-	float chance = IsFakeClient(client) ? g_cvRespawnNearBots.FloatValue : g_cvRespawnNear.FloatValue;
+	bool bot = IsFakeClient(client);
 	float origin[3];
-	if (GetRandomFloat() < chance && Respawn_FindSpot(client, origin))
+	bool near;
+	if (GetRandomFloat() < (bot ? g_cvRespawnNearBots.FloatValue : g_cvRespawnNear.FloatValue))
+	{
+		near = (bot && BotMove_FindAmbush(client, origin)) || (g_Player[client].role == ZMRole_Zombie && Respawn_FindSpot(client, origin));
+	}
+	if (near)
 	{
 		TeleportEntity(client, origin, NULL_VECTOR, view_as<float>({ 0.0, 0.0, 0.0 }));
+	}
+	if (bot)
+	{
+		BotMove_NoteBack(near);
 	}
 }
 

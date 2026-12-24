@@ -11,9 +11,13 @@
 #define MOVE_BLOCKS 24
 #define MOVE_GIVE_UP 5.0			// Seconds of hitting something before a zombie moves on
 #define MOVE_GATHER_NEAR 700.0		// Zombies wait for each other between these walking distances
-#define MOVE_GATHER_FAR 2500.0
+#define MOVE_GATHER_FAR 3500.0
+#define MOVE_SIGHT 2500.0			// Humans further away do not count as seeing something
 #define MOVE_GATHER_TIME 10.0		// The first one never waits longer
 #define MOVE_RUSH_TIME 12.0			// Seconds in which nobody waits
+#define MOVE_AMBUSH_NEAR 900.0		// Zombie bots come back between these walking distances
+#define MOVE_AMBUSH_FAR 2400.0
+#define MOVE_LOST 15.0				// Seconds without getting closer before a zombie bot is moved
 
 enum
 {
@@ -44,6 +48,8 @@ enum struct BotMind
 	float busySince;		// Hitting something since then
 	float ignoreUntil;		// It hit something in vain, so it follows the field for a while
 	float waitSince;		// Waiting for other zombies since then
+	float closest;			// Shortest walk to a human so far, for zombies
+	float closestTime;
 }
 
 static BotMind g_Mind[MAXPLAYERS + 1];
@@ -59,6 +65,9 @@ static int g_iStuck;
 static float g_fSlowest;			// Longest flood of this round in ms
 static float g_fRushUntil;
 static int g_iRushes;
+static int g_iBack;				// Zombie bots that came back, and how many of them near the humans
+static int g_iBackNear;
+static int g_iMoved;
 static float g_fStuck[16][3];		// The first places where bots got stuck, and how often
 static int g_iStuckHere[16];
 
@@ -72,6 +81,9 @@ void BotMove_Clear()
 	g_fSlowest = 0.0;
 	g_fRushUntil = 0.0;
 	g_iRushes = 0;
+	g_iBack = 0;
+	g_iBackNear = 0;
+	g_iMoved = 0;
 	for (int i = 0; i < sizeof(g_iStuckHere); i++)
 	{
 		g_iStuckHere[i] = 0;
@@ -107,7 +119,9 @@ void BotMove_SetHome(int area)
 
 bool BotMove_WantsPost(int client)
 {
-	if (!IsPlaying(client) || !IsFakeClient(client) || !HasClass(client) || IsZombie(client) || g_Mind[client].hasPost)
+	// In the setup the zombies of the last round are humans again, their role just does not say so yet
+	if (!IsPlaying(client) || !IsFakeClient(client) || !HasClass(client) || g_Mind[client].hasPost
+		|| (g_State == ZMState_Running && IsZombie(client)))
 	{
 		return false;
 	}
@@ -142,6 +156,7 @@ public Action Timer_Flood(Handle timer, any floods)
 	{
 		BotMove_Flood(++g_iTurn % 2);
 		BotMove_CheckGathering();
+		BotMove_CheckProgress();
 	}
 	return Plugin_Continue;
 }
@@ -392,6 +407,12 @@ static void BotMove_CheckStuck(int client, const float origin[3], float now)
 	else if (since > 2.5)
 	{
 		BotMove_NoteStuck(origin);
+		if (g_Mind[client].hasPost && IsHuman(client) && GetVectorDistance(origin, g_Mind[client].post) < 250.0)
+		{
+			g_Mind[client].post = origin;		// Something stands in the way, and here is as good
+			g_Mind[client].placeTime = now;
+			return;
+		}
 		if (g_Mind[client].next != NAV_NONE)
 		{
 			Nav_Avoid(g_Mind[client].next);
@@ -485,8 +506,10 @@ static bool BotMove_IsGatherPlace(int client, const float origin[3], int area, i
 	{
 		return false;
 	}
-	float ahead[3], place[3];
+	float ahead[3], further[3], place[3];
 	Nav_Center(next, ahead);
+	int after = Nav_From(NavField_Hunt, next);
+	Nav_Center(after == NAV_NONE ? next : after, further);
 	bool seen = cost < MOVE_GATHER_NEAR + 300.0;
 	for (int other = 1; other <= MaxClients; other++)
 	{
@@ -495,7 +518,7 @@ static bool BotMove_IsGatherPlace(int client, const float origin[3], int area, i
 			continue;
 		}
 		GetClientAbsOrigin(other, place);
-		if (GetVectorDistance(origin, place) > MOVE_GATHER_FAR)
+		if (GetVectorDistance(origin, place) > MOVE_SIGHT)
 		{
 			continue;
 		}
@@ -503,7 +526,7 @@ static bool BotMove_IsGatherPlace(int client, const float origin[3], int area, i
 		{
 			return false;
 		}
-		seen = seen || BotMove_InSight(ahead, place);
+		seen = seen || BotMove_InSight(ahead, place) || BotMove_InSight(further, place);
 	}
 	return seen;
 }
@@ -531,6 +554,99 @@ static void BotMove_CheckGathering()
 	{
 		g_fRushUntil = now + MOVE_RUSH_TIME;
 		g_iRushes++;
+	}
+}
+
+static bool BotMove_IsSeen(const float origin[3])
+{
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		float place[3];
+		if (IsLivingHuman(client))
+		{
+			GetClientAbsOrigin(client, place);
+			if (GetVectorDistance(origin, place) < MOVE_SIGHT && BotMove_InSight(origin, place))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// A place a short walk from the humans that none of them sees.
+bool BotMove_FindAmbush(int client, float origin[3])
+{
+	if (!g_bHunt || g_State != ZMState_Running || !g_cvBots.BoolValue)
+	{
+		return false;
+	}
+	for (int tries = 0, looked = 0; tries < 1500 && looked < 40; tries++)
+	{
+		int area = GetRandomInt(0, Nav_Count() - 1);
+		float cost = Nav_Cost(NavField_Hunt, area);
+		float x, y;
+		Nav_Size(area, x, y);
+		if (cost < MOVE_AMBUSH_NEAR || cost > MOVE_AMBUSH_FAR || x < 60.0 || y < 60.0 || Nav_IsCrouch(area))
+		{
+			continue;
+		}
+		looked++;
+		float place[3];
+		Nav_Center(area, place);
+		place[2] = Nav_Height(area, place[0], place[1]) + 12.0;
+		if (Respawn_IsFree(client, place) && !BotMove_IsSeen(place))
+		{
+			origin = place;
+			return true;
+		}
+	}
+	return false;
+}
+
+void BotMove_NoteBack(bool near)
+{
+	g_iBack++;
+	g_iBackNear += near ? 1 : 0;
+}
+
+// A zombie bot that gets no closer, whatever the reason, starts again near the humans. Never in sight of one.
+static void BotMove_CheckProgress()
+{
+	float now = GetGameTime();
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!IsPlaying(client) || !IsFakeClient(client) || !IsZombie(client) || !IsPlayerAlive(client))
+		{
+			g_Mind[client].closest = NAV_FAR;
+			g_Mind[client].closestTime = now;
+			continue;
+		}
+		int area = g_Mind[client].area;
+		float cost = area == NAV_NONE ? NAV_FAR : Nav_Cost(NavField_Hunt, area);
+		if (cost < g_Mind[client].closest - 150.0)
+		{
+			g_Mind[client].closest = cost;
+			g_Mind[client].closestTime = now;
+		}
+		if (g_Mind[client].attack || g_Mind[client].waitSince > 0.0)
+		{
+			g_Mind[client].closestTime = now;
+		}
+		if (now - g_Mind[client].closestTime < MOVE_LOST)
+		{
+			continue;
+		}
+		float origin[3];
+		GetClientAbsOrigin(client, origin);
+		g_Mind[client].closestTime = now - MOVE_LOST + 3.0;		// The next look, when this one changes nothing
+		if (!BotMove_IsSeen(origin) && BotMove_FindAmbush(client, origin))
+		{
+			TeleportEntity(client, origin, NULL_VECTOR, view_as<float>({ 0.0, 0.0, 0.0 }));
+			g_Mind[client].closest = NAV_FAR;
+			g_Mind[client].closestTime = now;
+			g_iMoved++;
+		}
 	}
 }
 
@@ -793,6 +909,8 @@ void BotMove_Report()
 {
 	LogMessage("Bots: got stuck %d times, the zombies attacked in %d waves, the slowest look at the map took %.1f ms.", g_iStuck,
 		g_iRushes, g_fSlowest);
+	LogMessage("Bots: zombie bots came back %d times, %d of them out of sight near the humans. %d more got no closer and were moved there.",
+		g_iBack, g_iBackNear, g_iMoved);
 	int worst;
 	for (int i = 1; i < sizeof(g_iStuckHere); i++)
 	{

@@ -54,7 +54,7 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_mark_heal` | `0.75` | Part of the full health a marked human must heal to, to lose the mark. |
 | `zm_respawn_time` | `5` | Seconds before a dead zombie comes back. |
 | `zm_respawn_near` | `0.2` | Chance that a zombie comes back where humans were a while ago. Never for alphas. |
-| `zm_respawn_near_bots` | `1.0` | The same chance for zombie bots. |
+| `zm_respawn_near_bots` | `1.0` | The same chance for zombie bots, alphas too. With `zm_bots` they come back a short walk away, out of sight of every human. |
 | `zm_bot_fighters` | `1` | Zombie bots only play classes that run at the humans (no Engineer, Medic, Sniper or Spy). |
 | `zm_bots` | `1` | Human bots spread out over the classes, build and hold one place together, and zombie bots hunt them. 0: TF2's own bots. |
 | `zm_bot_engineers` | `3` | Most Engineers among the humans that bots fill up to. Never more than `zm_max_sentries`. |
