@@ -91,6 +91,10 @@
 	{
 		"en"		"Humans cannot do that while the zombies are loose."
 	}
+	"Class Later"
+	{
+		"en"		"You get that class the next time you spawn. A change now would kill you."
+	}
 	"Sentry Limit"
 	{
 		"#format"	"{1:d}"

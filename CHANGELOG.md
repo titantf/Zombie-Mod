@@ -1,5 +1,9 @@
 # Changelog
 
+## Picking another class
+
+- A human who picks another class while the zombies are loose stays alive and gets the class at the next spawn. Before, the game killed them and they came back as a zombie.
+
 ## Zombie bodies
 
 - Zombies have the flesh and bones that fill the holes in TF2's zombie skins, all year. Before, the game took them off outside Halloween and full moons.

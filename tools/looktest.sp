@@ -1,4 +1,5 @@
 // Counts for tools/live-test.sh what the server sends about the zombies: flesh, bodies and entities.
+// It also lets humans pick another class while the zombies are loose: they must stay alive.
 // Only the test loads this plugin. It is not part of a release.
 #pragma semicolon 1
 #pragma newdecls required
@@ -29,6 +30,33 @@ public void Frame_Body(any userid)
 		bool head = GetEntProp(body, Prop_Send, "m_iDamageCustom") == TF_CUSTOM_HEADSHOT_DECAPITATION;
 		LogMessage("Body: %s", GetEntProp(body, Prop_Send, "m_bGib") ? "broke apart" : head ? "lost its head" : "whole");
 	}
+}
+
+// Forward of Zombie Mod: the zombies are loose.
+public void ZM_OnRoundStart(int humans, int alphas)
+{
+	CreateTimer(3.0, Timer_PickClass, _, TIMER_FLAG_NO_MAPCHANGE);
+}
+
+public Action Timer_PickClass(Handle timer)
+{
+	static const char names[][] = { "", "scout", "sniper", "soldier", "demoman", "medic", "heavyweapons", "pyro", "spy", "engineer" };
+	int tried;
+	for (int client = 1; client <= MaxClients && tried < 3; client++)
+	{
+		if (!IsClientInGame(client) || !IsPlayerAlive(client) || TF2_GetClientTeam(client) != TFTeam_Blue)
+		{
+			continue;
+		}
+		tried++;
+		TFClassType before = TF2_GetPlayerClass(client);
+		int pick = view_as<int>(before) % 9 + 1;
+		FakeClientCommand(client, tried == 2 ? "join_class %s" : "joinclass %s", names[pick]);
+		bool kept = IsPlayerAlive(client) && TF2_GetPlayerClass(client) == before && TF2_GetClientTeam(client) == TFTeam_Blue;
+		bool later = GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == pick;
+		LogMessage("Class pick: %s, %s", kept ? "human stayed" : "human lost", later ? "class waits" : "class forgotten");
+	}
+	return Plugin_Stop;
 }
 
 public Action Timer_Count(Handle timer)

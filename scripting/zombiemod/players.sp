@@ -15,6 +15,8 @@ void Players_HookEvents()
 	AddCommandListener(Command_JoinTeam, "spectate");
 	AddCommandListener(Command_Suicide, "kill");
 	AddCommandListener(Command_Suicide, "explode");
+	AddCommandListener(Command_JoinClass, "joinclass");
+	AddCommandListener(Command_JoinClass, "join_class");
 }
 
 void Players_Reset(int client)
@@ -202,4 +204,31 @@ public Action Command_Suicide(int client, const char[] command, int args)
 		return Plugin_Handled;
 	}
 	return Plugin_Continue;
+}
+
+// The game kills a player who picks another class away from a spawn room, and this mode takes the spawn rooms away.
+// A living human keeps the class for the next spawn instead.
+public Action Command_JoinClass(int client, const char[] command, int args)
+{
+	if (g_State != ZMState_Running || client == 0 || args < 1 || !IsLivingHuman(client))
+	{
+		return Plugin_Continue;
+	}
+	char name[24];
+	GetCmdArg(1, name, sizeof(name));
+	for (int i = 0; name[i]; i++)
+	{
+		name[i] = CharToLower(name[i]);
+	}
+	bool random = StrEqual(name, "random") || StrEqual(name, "auto");
+	TFClassType class = random ? view_as<TFClassType>(GetRandomInt(1, 9)) : TF2_GetClass(name);
+	if (class != TFClass_Unknown)
+	{
+		SetEntProp(client, Prop_Send, "m_iDesiredPlayerClass", class);
+		if (class != TF2_GetPlayerClass(client))
+		{
+			Chat(client, "%t", "Class Later");
+		}
+	}
+	return Plugin_Handled;
 }

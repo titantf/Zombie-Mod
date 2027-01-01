@@ -118,6 +118,8 @@ errors | cut -c1-200 | sort | uniq -c | sort -rn | head -n 20
 	echo '```'; smlog | grep -oE '(Setup: |Round: |Round over: |Bots: ).*'; echo '```'
 } >>"$GITHUB_STEP_SUMMARY"
 [[ $ERRORS == 0 ]] || die "$ERRORS lines in SourceMod's error log"
+smlog | grep -q 'Class pick: human stayed, class waits' || die "no human picked another class"
+! smlog | grep -qE 'Class pick: (human lost|.*class forgotten)' || die "a human who picked another class died or lost the pick"
 ((ZOMBIES > 0 && DRESSED == ZOMBIES)) || die "$DRESSED of $ZOMBIES zombies have their flesh"
 if [[ $SMART == 1 ]] && smlog | grep -q 'Bots: read a navigation mesh'; then
 	smlog | grep -q 'Bots: built in the setup' || die "no line about what was built"
