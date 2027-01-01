@@ -102,11 +102,25 @@ void Respawn_Queue(int client)
 	g_Player[client].respawnTimer = CreateTimer(wait, Timer_Respawn, GetClientUserId(client));
 }
 
+// The player is gone, but the ended timer can still be in their place. Deleting it later is a
+// script error, and the next player there would not be reset.
+static void Respawn_ForgetTimer(Handle timer)
+{
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (g_Player[client].respawnTimer == timer)
+		{
+			g_Player[client].respawnTimer = null;
+		}
+	}
+}
+
 public Action Timer_Respawn(Handle timer, any userid)
 {
 	int client = GetClientOfUserId(userid);
 	if (client == 0)
 	{
+		Respawn_ForgetTimer(timer);
 		return Plugin_Stop;
 	}
 	g_Player[client].respawnTimer = null;
