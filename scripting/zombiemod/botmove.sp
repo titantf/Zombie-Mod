@@ -59,6 +59,7 @@ enum struct BotMind
 	float closest;			// Shortest walk to a human so far, for zombies
 	float closestTime;
 	int lostLooks;			// How often it was lost and could not be moved
+	bool noWay;			// Stands where nobody gets on, for example on a roof above the humans: close, but it never arrives
 }
 
 static BotMind g_Mind[MAXPLAYERS + 1];
@@ -503,6 +504,7 @@ static void BotMove_CheckStuck(int client, const float origin[3], float now)
 		if (here > 2 && IsZombie(client))
 		{
 			g_Mind[client].closestTime = now - MOVE_LOST;	// Nobody gets on from here, so do not wait
+			g_Mind[client].noWay = true;
 		}
 		if (g_Mind[client].hasPost && IsHuman(client) && GetVectorDistance(origin, g_Mind[client].post) < 250.0)
 		{
@@ -743,6 +745,7 @@ static void BotMove_CheckProgress()
 			g_Mind[client].closest = NAV_FAR;
 			g_Mind[client].closestTime = now;
 			g_Mind[client].lostLooks = 0;
+			g_Mind[client].noWay = false;
 			continue;
 		}
 		int area = g_Mind[client].area;
@@ -751,10 +754,11 @@ static void BotMove_CheckProgress()
 		if (cost < g_Mind[client].closest - 150.0)
 		{
 			g_Mind[client].closest = cost;
+			g_Mind[client].noWay = false;
 			g_Mind[client].closestTime = now;
 			g_Mind[client].lostLooks = 0;
 		}
-		if (cost < MOVE_CLOSE)
+		if (cost < MOVE_CLOSE && !g_Mind[client].noWay)
 		{
 			g_Mind[client].closestTime = now;
 			g_Mind[client].lostLooks = 0;
@@ -777,6 +781,7 @@ static void BotMove_CheckProgress()
 			g_Mind[client].closest = NAV_FAR;
 			g_Mind[client].closestTime = now;
 			g_Mind[client].lostLooks = 0;
+			g_Mind[client].noWay = false;
 			g_iMoved++;
 			g_iMovedSeen += seen ? 1 : 0;
 			continue;
