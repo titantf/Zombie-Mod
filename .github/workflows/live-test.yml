@@ -12,7 +12,7 @@ on:
         description: How many bots
         default: "24"
       rounds:
-        description: How many rounds
+        description: How many rounds (0 = only compile, which takes a minute)
         default: "2"
       speed:
         description: How many times faster than real time (1 to 4). The server FPS only counts at 1
@@ -26,12 +26,54 @@ on:
       patch:
         description: Number of a blob with a packed change to try before it is pushed (git diff --binary | xz)
         default: ""
+      rules:
+        description: Special rounds to play in turn, for example "boss dark" (empty = as the plugin picks them)
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
+  compile: # first, so a mistake shows in a minute and not after the download of the game
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take an earlier release or a change that is not pushed yet
+        if: inputs.version || inputs.patch
+        env:
+          VERSION: ${{ inputs.version }}
+          PATCH: ${{ inputs.patch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -n $VERSION ]]; then
+            [[ $VERSION =~ ^v[0-9.]+$ ]] || { echo "::error::bad version"; exit 1; }
+            git fetch -q --depth 1 https://github.com/$GITHUB_REPOSITORY "refs/tags/$VERSION"
+            git checkout -q FETCH_HEAD -- scripting configs gamedata translations
+          fi
+          if [[ -n $PATCH ]]; then
+            [[ $PATCH =~ ^[0-9a-f]{40}$ ]] || { echo "::error::bad blob number"; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$PATCH" --jq .content | base64 -d | xz -d | git apply --stat --apply -
+          fi
+      - name: Compile
+        run: |
+          set -euo pipefail
+          source <(grep -E '^SM_(URL|SHA)=' tools/live-test.sh)
+          mkdir /tmp/sm && curl -fsSL --retry 3 -o /tmp/sm.tar.gz "$SM_URL"
+          sha256sum -c --quiet <<<"$SM_SHA  /tmp/sm.tar.gz"
+          tar -xzf /tmp/sm.tar.gz -C /tmp/sm
+          scripting=/tmp/sm/addons/sourcemod/scripting
+          chmod +x $scripting/spcomp64
+          for file in scripting/zombiemod.sp tools/looktest.sp tools/stilltest.sp; do
+            $scripting/spcomp64 "$file" -iscripting/include -i$scripting/include -o/tmp/out.smx -E
+          done
+
   play:
+    needs: compile
+    if: inputs.rounds != '0'
     name: zm_bots ${{ matrix.smart }}
     # The whole organisation shares 20 runners: one of these at a time, the others wait in line (titantf/titan#991).
     concurrency: { group: live-test, queue: max }
@@ -69,7 +111,8 @@ jobs:
           ROUNDS: ${{ inputs.rounds }}
           SMART: ${{ matrix.smart }}
           SPEED: ${{ inputs.speed }}
-        run: sudo --preserve-env=GITHUB_ACTIONS,GITHUB_STEP_SUMMARY bash tools/live-test.sh "$MAP" "$BOTS" "$ROUNDS" "$SMART" "$RUNNER_TEMP/log" "$SPEED"
+          RULES: ${{ inputs.rules }}
+        run: sudo --preserve-env=GITHUB_ACTIONS,GITHUB_STEP_SUMMARY,RULES bash tools/live-test.sh "$MAP" "$BOTS" "$ROUNDS" "$SMART" "$RUNNER_TEMP/log" "$SPEED"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
