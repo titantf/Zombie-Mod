@@ -6,7 +6,7 @@
 - Bots know which ledges are too high to jump. Before, they ran against them for as long as they lived, on nearly every community zombie map.
 - Human bots hold their place and shoot. They never walk at a zombie that is close. They step back while they shoot, and a post on the other side of the zombies waits until the way is clear.
 - A zombie bot that hangs somewhere for 6 seconds starts again near the humans, out of their sight.
-- A human bot that hangs in a gap it cannot jump out of is put next to it.
+- A human bot that hangs in a gap or on a ledge it cannot get off is put next to it, or back at its post.
 - Engineers who hang on the way to their building spots are walked around what stops them, and a place where they built too little is chosen less often.
 - The log says how many bots stood still for more than 10 seconds without a reason, and where.
 

@@ -656,6 +656,8 @@ static void BotMove_CheckStill()
 		{
 			g_Mind[client].stillNoted = true;
 			g_iStill[zombie ? 0 : 1]++;
+			LogMessage("Bots: %N stands still at %.0f %.0f %.0f without a reason (class %d, way %d, area %d, post %d).", client,
+				origin[0], origin[1], origin[2], TF2_GetPlayerClass(client), g_Mind[client].mode, g_Mind[client].area, g_Mind[client].hasPost);
 		}
 		if (since > g_fStillLongest)
 		{
@@ -665,34 +667,54 @@ static void BotMove_CheckStill()
 	}
 }
 
-// The closest free place next to a human bot that hangs in a gap it cannot jump out of.
+// A free place for a human bot that hangs in a gap it cannot jump out of: the closest one next to it. On a ledge or a
+// railing there is no area below it, so the last one it was on counts. Without any it goes back to its post.
 static bool BotMove_FindNextTo(int client, float origin[3])
 {
-	int area = g_Mind[client].area;
-	if (area == NAV_NONE)
-	{
-		return false;
-	}
+	int area = g_Mind[client].area != NAV_NONE ? g_Mind[client].area : g_Mind[client].known;
 	float closest = 600.0, best[3];
-	for (int link = Nav_FirstLink(area) - 1; link < Nav_FirstLink(area + 1); link++)
+	if (area != NAV_NONE)
 	{
-		int next = link < Nav_FirstLink(area) ? area : Nav_LinkTo(link);
-		float place[3];
-		Nav_Center(next, place);
-		place[2] = Nav_Height(next, place[0], place[1]) + 12.0;
-		float distance = GetVectorDistance(origin, place);
-		if (distance > 64.0 && distance < closest && Respawn_IsFree(client, place))
+		BotMove_TryPlace(client, origin, area, closest, best);
+		for (int link = Nav_FirstLink(area); link < Nav_FirstLink(area + 1); link++)
 		{
-			closest = distance;
-			best = place;
+			int next = Nav_LinkTo(link);
+			BotMove_TryPlace(client, origin, next, closest, best);
+			for (int further = Nav_FirstLink(next); further < Nav_FirstLink(next + 1); further++)
+			{
+				BotMove_TryPlace(client, origin, Nav_LinkTo(further), closest, best);
+			}
 		}
 	}
 	if (closest >= 600.0)
 	{
-		return false;
+		if (!g_Mind[client].hasPost)
+		{
+			return false;
+		}
+		best = g_Mind[client].post;
+		best[2] += 12.0;
+		if (!Respawn_IsFree(client, best))
+		{
+			return false;
+		}
 	}
 	origin = best;
 	return true;
+}
+
+// Keeps the middle of this area when it is free and closer than the best one so far.
+static void BotMove_TryPlace(int client, const float origin[3], int area, float &closest, float best[3])
+{
+	float place[3];
+	Nav_Center(area, place);
+	place[2] = Nav_Height(area, place[0], place[1]) + 12.0;
+	float distance = GetVectorDistance(origin, place);
+	if (distance > 64.0 && distance < closest && Respawn_IsFree(client, place))
+	{
+		closest = distance;
+		best = place;
+	}
 }
 
 static bool BotMove_MayStand(int client, const float origin[3])
@@ -700,6 +722,10 @@ static bool BotMove_MayStand(int client, const float origin[3])
 	if (g_Mind[client].holds || (g_Mind[client].hasPost && GetVectorDistance(origin, g_Mind[client].post) < 250.0))
 	{
 		return true;
+	}
+	if (g_Player[client].marked && g_Mind[client].mode == Move_Stand)
+	{
+		return true;		// Healing at a dispenser
 	}
 	TFClassType class = TF2_GetPlayerClass(client);
 	return (class == TFClass_Engineer || class == TFClass_Medic) && g_bHome && g_Mind[client].area != NAV_NONE
