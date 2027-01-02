@@ -11,6 +11,9 @@ set -euo pipefail
 MAP=$1 BOTS=$2 ROUNDS=$3 SMART=$4 OUT=$5 SPEED=${6:-1}
 [[ $MAP =~ ^[A-Za-z0-9_-]+$ && $BOTS$ROUNDS$SMART =~ ^[0-9]+$ && $SPEED =~ ^[1-4]$ ]] || { echo "bad input"; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# live-test.yml reads these two as well
+SM_URL=https://sm.alliedmods.net/smdrop/1.12/sourcemod-1.12.0-git7265-linux.tar.gz
+SM_SHA=10e91e2baf0417eb8ee1d2a378f2fc7e4375741fb823773f89f80ce85b277e49
 T=/srv/tf2 SRV=/srv/tf2/server TF=/srv/tf2/server/tf
 SM=$TF/addons/sourcemod
 FIFO=/run/zm-console LOG=/var/log/srcds.log
@@ -44,7 +47,7 @@ grep PatchVersion $TF/steam.inf
 
 say "SourceMod, TF2Attributes and this plugin"
 get https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1286-linux.tar.gz 3813528baf8de57a9ff9417785c788c54ba0d56e10d2a9712a447bee2b53a05a /tmp/mm.tar.gz
-get https://sm.alliedmods.net/smdrop/1.12/sourcemod-1.12.0-git7265-linux.tar.gz 10e91e2baf0417eb8ee1d2a378f2fc7e4375741fb823773f89f80ce85b277e49 /tmp/sm.tar.gz
+get $SM_URL $SM_SHA /tmp/sm.tar.gz
 tar -xzf /tmp/mm.tar.gz -C $TF
 tar -xzf /tmp/sm.tar.gz -C $TF
 get https://github.com/FlaminSarge/tf2attributes/releases/download/v1.7.5.1/tf2attributes.smx 4f0ceeaf8318c493a7430c3f8c707f5b98d6dfe931c3734262d1b2ffb88d1b4d $SM/plugins/tf2attributes.smx
@@ -127,6 +130,10 @@ smlog | grep -q 'Class pick: human stayed, class waits' || die "no human picked 
 if [[ $SMART == 1 ]] && smlog | grep -q 'Bots: read a navigation mesh'; then
 	smlog | grep -q 'Bots: built in the setup' || die "no line about what was built"
 	! smlog | grep -q 'Bots: built in the setup: 0 sentries' || die "a setup ended without a sentry"
+	# Bots that hang somewhere: a few for a moment, never one after the other
+	read -r STOOD LONGEST <<<"$(smlog | sed -nE 's/.*Bots: ([0-9]+) zombie bots and ([0-9]+) human bots stood still .* the longest ([0-9]+) s.*/\1 \2 \3/p' |
+		awk '{ n += $1 + $2; if ($3 > m) m = $3 } END { print n + 0, m + 0 }')"
+	((STOOD <= ROUNDS && LONGEST <= 30)) || die "bots stood still without a reason $STOOD times in $ROUNDS rounds, the longest $LONGEST s"
 fi
 say "PASSED"
 send quit

@@ -7,6 +7,9 @@
 #define NAV_MAX_ID 65536
 #define NAV_NONE -1
 #define NAV_FAR 9999999.0
+#define NAV_STEP 18.0			// Players walk up a step this high
+#define NAV_JUMP 66.0			// And get up this high with a jump and a crouch
+#define NAV_WALL 8000.0			// Extra distance over a link that is higher: only when there is no other way
 
 enum
 {
@@ -27,11 +30,14 @@ static float g_fCornerC[NAV_MAX_AREAS];			// Height of the corner at the highest
 static float g_fCornerD[NAV_MAX_AREAS];			// Height of the corner at the lowest x and highest y
 static bool g_bCrouch[NAV_MAX_AREAS];
 static bool g_bBusy[NAV_MAX_AREAS];				// NavField_Aside goes around these
-static float g_fAvoid[NAV_MAX_AREAS];			// Extra distance, where bots got stuck
+static float g_fAvoid[NAV_MAX_LINKS];			// Extra distance for each link, where bots got stuck
+static bool g_bWall[NAV_MAX_LINKS];				// The mesh connects these, but the step up is too high for a player
+static int g_iWalls;
 static int g_iFirstLink[NAV_MAX_AREAS + 1];
 static int g_iLinkTo[NAV_MAX_LINKS];
 static int g_iFirstBack[NAV_MAX_AREAS + 1];		// The same links the other way round: who leads here?
 static int g_iBackFrom[NAV_MAX_LINKS];
+static int g_iBackLink[NAV_MAX_LINKS];
 static int g_iAreaOfId[NAV_MAX_ID];
 
 static float g_fCost[NAV_FIELDS][NAV_MAX_AREAS];
@@ -44,6 +50,12 @@ static float g_fHeapCost[NAV_MAX_LINKS];
 int Nav_Count()
 {
 	return g_iAreas;
+}
+
+// Links that no player gets up.
+int Nav_Walls()
+{
+	return g_iWalls;
 }
 
 void Nav_Forget()
@@ -128,7 +140,6 @@ static bool Nav_Read(File file, char[] reason, int length)
 	}
 	g_iFirstLink[count] = g_iLinks;
 	g_iAreas = count;
-	Nav_ForgetAvoided();
 	return true;
 }
 
@@ -278,9 +289,90 @@ static void Nav_ResolveLinks()
 	{
 		for (int link = g_iFirstLink[area]; link < g_iFirstLink[area + 1]; link++)
 		{
-			g_iBackFrom[--g_iFirstBack[g_iLinkTo[link]]] = area;
+			int back = --g_iFirstBack[g_iLinkTo[link]];
+			g_iBackFrom[back] = area;
+			g_iBackLink[back] = link;
 		}
 	}
+	Nav_FindWalls();
+	Nav_ForgetAvoided();
+}
+
+// Meshes made by the game also link the floor to the high side of a ramp or a ledge. Bots that follow such a link
+// run against a wall, so the ways go around it.
+static void Nav_FindWalls()
+{
+	g_iWalls = 0;
+	for (int area = 0; area < g_iAreas; area++)
+	{
+		for (int link = g_iFirstLink[area]; link < g_iFirstLink[area + 1]; link++)
+		{
+			float low[2], high[2];
+			g_bWall[link] = !Nav_Shared(area, g_iLinkTo[link], low, high);
+			g_iWalls += g_bWall[link] ? 1 : 0;
+		}
+	}
+}
+
+// What two areas share of each axis, and of that only the part where a player gets up: without a jump when there is
+// such a part. False when it is too high everywhere.
+static bool Nav_Shared(int area, int next, float low[2], float high[2])
+{
+	for (int i = 0; i < 2; i++)
+	{
+		low[i] = g_fCornerA[next][i] > g_fCornerA[area][i] ? g_fCornerA[next][i] : g_fCornerA[area][i];
+		high[i] = g_fCornerB[next][i] < g_fCornerB[area][i] ? g_fCornerB[next][i] : g_fCornerB[area][i];
+	}
+	bool alongX = high[0] - low[0] > 1.0;
+	bool alongY = high[1] - low[1] > 1.0;
+	if (alongX && alongY)
+	{
+		return true;		// One lies over the other, so there is no edge to measure
+	}
+	int axis = alongY ? 1 : 0;
+	return Nav_Climb(area, next, axis, low[axis], high[axis], NAV_STEP) || Nav_Climb(area, next, axis, low[axis], high[axis], NAV_JUMP);
+}
+
+// Cuts the edge down to the part where the step up is not above the limit.
+static bool Nav_Climb(int area, int next, int axis, float &low, float &high, float limit)
+{
+	float first = Nav_Rise(area, next, axis, low);
+	float last = Nav_Rise(area, next, axis, high);
+	if (first <= limit && last <= limit)
+	{
+		return true;
+	}
+	if (first > limit && last > limit)
+	{
+		return false;
+	}
+	float at = low + (high - low) * (limit - first) / (last - first);
+	float part = first <= limit ? at - low : high - at;
+	if (part < 40.0)
+	{
+		return false;		// Too narrow for a player
+	}
+	if (first <= limit)
+	{
+		high = at;
+	}
+	else
+	{
+		low = at;
+	}
+	return true;
+}
+
+// How much higher the next area is where the two meet.
+static float Nav_Rise(int area, int next, int axis, float along)
+{
+	int other = 1 - axis;
+	float here[2], there[2];
+	here[axis] = along;
+	there[axis] = along;
+	here[other] = Nav_Clamp((g_fCornerA[next][other] + g_fCornerB[next][other]) * 0.5, g_fCornerA[area][other], g_fCornerB[area][other]);
+	there[other] = Nav_Clamp(here[other], g_fCornerA[next][other], g_fCornerB[next][other]);
+	return Nav_Height(next, there[0], there[1]) - Nav_Height(area, here[0], here[1]);
 }
 
 void Nav_Center(int area, float center[3])
@@ -312,18 +404,25 @@ bool Nav_IsBusy(int area)
 	return g_bBusy[area];
 }
 
-// A bot did not get through here: the next ways go around it, when there is one.
-void Nav_Avoid(int area)
+// A bot did not get from this area into the next: the ways go around it, when there is one. Coming from
+// another side it may be fine, so only this link gets longer.
+void Nav_Avoid(int area, int next)
 {
-	g_fAvoid[area] += 1500.0;
-	g_fAvoid[area] = g_fAvoid[area] > 4500.0 ? 4500.0 : g_fAvoid[area];
+	for (int link = g_iFirstLink[area]; link < g_iFirstLink[area + 1]; link++)
+	{
+		if (g_iLinkTo[link] == next && !g_bWall[link])
+		{
+			g_fAvoid[link] += 1500.0;
+			g_fAvoid[link] = g_fAvoid[link] > 4500.0 ? 4500.0 : g_fAvoid[link];
+		}
+	}
 }
 
 void Nav_ForgetAvoided()
 {
-	for (int area = 0; area < g_iAreas; area++)
+	for (int link = 0; link < g_iLinks; link++)
 	{
-		g_fAvoid[area] = 0.0;
+		g_fAvoid[link] = g_bWall[link] ? NAV_WALL : 0.0;
 	}
 }
 
@@ -360,19 +459,19 @@ void Nav_Toward(int area, const float from[3], float point[3])
 // Where to walk to get from one area into the next: just behind the edge they share.
 void Nav_Through(int area, int next, const float from[3], float point[3])
 {
+	float sharedLow[2], sharedHigh[2];
+	Nav_Shared(area, next, sharedLow, sharedHigh);
 	for (int i = 0; i < 2; i++)
 	{
 		float low = g_fCornerA[next][i];
 		float high = g_fCornerB[next][i];
 		float middle = (g_fCornerA[area][i] + g_fCornerB[area][i]) * 0.5;
-		float sharedLow = low > g_fCornerA[area][i] ? low : g_fCornerA[area][i];
-		float sharedHigh = high < g_fCornerB[area][i] ? high : g_fCornerB[area][i];
 		float margin;
-		if (sharedHigh - sharedLow > 1.0)
+		if (sharedHigh[i] - sharedLow[i] > 1.0)
 		{
-			margin = (sharedHigh - sharedLow) * 0.5;
+			margin = (sharedHigh[i] - sharedLow[i]) * 0.5;
 			margin = margin < 24.0 ? margin : 24.0;
-			point[i] = Nav_Clamp(from[i], sharedLow + margin, sharedHigh - margin);
+			point[i] = Nav_Clamp(from[i], sharedLow[i] + margin, sharedHigh[i] - margin);
 			continue;
 		}
 		margin = (high - low) * 0.5;
@@ -484,7 +583,7 @@ void Nav_Flood(int field, const int[] starts, int count, float limit = NAV_FAR, 
 			{
 				step *= 4.0;
 			}
-			float total = cost + step + g_fAvoid[to];
+			float total = cost + step + g_fAvoid[back ? g_iBackLink[link] : link];
 			if (total < g_fCost[field][to] && total <= limit && g_iHeap < NAV_MAX_LINKS)
 			{
 				g_fCost[field][to] = total;

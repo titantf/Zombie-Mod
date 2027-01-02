@@ -7,6 +7,7 @@
 #define BOTS_SAMPLES 80				// Places compared when choosing one to hold
 #define BOTS_MAX_POSTS 64
 #define BOTS_FOLLOW_AFTER 10			// Seconds between two looks at where the real players went
+#define BOTS_POOR 8
 #define BOTS_MAX_SPOTS 6			// Sentry spots, when there is no sentry limit
 #define BOTS_FALL_BACK 2			// How often in a round the human bots give up a place
 #define BOTS_FALL_BACK_AFTER 20		// Seconds they hold one at least
@@ -28,6 +29,8 @@ static int g_iSetup;				// Goes up with every setup, so an old timer does nothin
 static bool g_bHold;
 static float g_fHold[3];
 static float g_fLastHold[3];
+static float g_fPoor[BOTS_POOR][3];			// Places on this map where the Engineers built too little
+static int g_iPoor;
 static ArrayList g_hHints;			// Entity references of what this file put into the map
 static float g_fReleased;
 static float g_fHalfGone;
@@ -44,6 +47,7 @@ void Bots_OnMapStart()
 {
 	g_bHold = false;
 	g_fLastHold = NULL_VECTOR;
+	g_iPoor = 0;
 	BotMove_OnMapStart();
 	delete g_hHints;
 	g_hHints = new ArrayList();
@@ -52,7 +56,8 @@ void Bots_OnMapStart()
 	g_bMesh = Nav_Load(reason, sizeof(reason));
 	if (g_bMesh)
 	{
-		LogMessage("Bots: read a navigation mesh of %d areas in %.0f ms.", Nav_Count(), (GetEngineTime() - began) * 1000.0);
+		LogMessage("Bots: read a navigation mesh of %d areas in %.0f ms. %d of its links go up a wall.", Nav_Count(),
+			(GetEngineTime() - began) * 1000.0, Nav_Walls());
 	}
 	else
 	{
@@ -408,6 +413,14 @@ static bool Bots_RateArea(int area, bool near, const float place[3], int &entran
 	{
 		score += 800.0;		// Another place than in the last round
 	}
+	for (int i = 0; i < g_iPoor && i < BOTS_POOR; i++)
+	{
+		if (GetVectorDistance(center, g_fPoor[i]) < 400.0)
+		{
+			score += 2500.0;
+			break;
+		}
+	}
 	return true;
 }
 
@@ -758,7 +771,7 @@ void Bots_OnRelease()
 	{
 		return;
 	}
-	int sentries, levels, dispensers, teleporters, humans, there;
+	int sentries, levels, dispensers, teleporters, humans, there, builders;
 	int building = -1;
 	while ((building = FindEntityByClassname(building, "obj_sentrygun")) != -1)
 	{
@@ -780,11 +793,16 @@ void Bots_OnRelease()
 			float origin[3];
 			GetClientAbsOrigin(client, origin);
 			humans++;
+			builders += IsFakeClient(client) && TF2_GetPlayerClass(client) == TFClass_Engineer ? 1 : 0;
 			there += g_bHold && GetVectorDistance(origin, g_fHold) < 900.0 ? 1 : 0;
 		}
 	}
-	LogMessage("Bots: built in the setup: %d sentries (%d levels), %d dispensers, %d teleporters. %d of %d humans are at the place to hold.",
-		sentries, levels, dispensers, teleporters, there, humans);
+	LogMessage("Bots: built in the setup: %d sentries (%d levels), %d dispensers, %d teleporters. %d of %d humans are at the place to hold. %d Engineers hung on the way.",
+		sentries, levels, dispensers, teleporters, there, humans, BotMove_Helped());
+	if (g_bHold && sentries * 2 < builders)
+	{
+		g_fPoor[g_iPoor++ % BOTS_POOR] = g_fHold;		// Other places come first from now on
+	}
 }
 
 // Once a second while the round runs.
