@@ -53,6 +53,7 @@ curl -fsSL --retry 3 -o $SM/gamedata/tf2.attributes.txt https://raw.githubuserco
 chmod +x $SM/scripting/spcomp64
 $SM/scripting/spcomp64 "$ROOT/scripting/zombiemod.sp" -i"$ROOT/scripting/include" -i"$SM/scripting/include" -o$SM/plugins/zombiemod.smx -E || die "the plugin does not compile"
 $SM/scripting/spcomp64 "$ROOT/tools/looktest.sp" -i"$SM/scripting/include" -o$SM/plugins/looktest.smx -E || die "the look test does not compile"
+$SM/scripting/spcomp64 "$ROOT/tools/stilltest.sp" -i"$SM/scripting/include" -o$SM/plugins/stilltest.smx -E || die "the still test does not compile"
 cp "$ROOT/configs/zombiemod.cfg" $SM/configs/
 cp "$ROOT/gamedata/zombiemod.txt" $SM/gamedata/
 cp "$ROOT/translations/zombiemod.phrases.txt" $SM/translations/
@@ -101,7 +102,7 @@ send status; sleep 3
 keep
 
 say "what happened"
-smlog | grep -E '\[zombiemod' | grep -vE 'Late join' | cut -c1-260 || true
+smlog | grep -E '\[(zombiemod|stilltest)' | grep -vE 'Late join' | cut -c1-260 || true
 # The stats command: CPU, in, out, uptime, map changes, FPS, players, connects
 FPS=$(tr -d '\r' <$LOG | awk 'NF >= 7 && $1 ~ /^[0-9.]+$/ && $6 ~ /^[0-9.]+$/ && $7 >= 10 { n++; s += $6; if (!m || $6 < m) m = $6; c += $1 } END { if (n) printf "%.1f on average, %.1f at the lowest, CPU %.0f%%, %d samples", s / n, m, c / n, n }')
 # The fullest side of zombies: how many, with flesh, entities on the server
@@ -117,7 +118,7 @@ errors | cut -c1-200 | sort | uniq -c | sort -rn | head -n 20
 {
 	echo "**$MAP, $BOTS bots, zm_bots $SMART**: server FPS ${FPS:-not measured}, $STUCK stuck lines, $ERRORS error lines"
 	echo "$ZOMBIES zombies at most, $DRESSED with flesh, $ENTITIES entities. Bodies: $BODIES"
-	echo '```'; smlog | grep -oE '(Setup: |Round: |Round over: |Bots: ).*'; echo '```'
+	echo '```'; smlog | grep -oE '(Setup: |Round: |Round over: |Bots: |Still: |Charge: ).*'; echo '```'
 } >>"$GITHUB_STEP_SUMMARY"
 [[ $ERRORS == 0 ]] || die "$ERRORS lines in SourceMod's error log"
 smlog | grep -q 'Class pick: human stayed, class waits' || die "no human picked another class"
