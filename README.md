@@ -114,6 +114,8 @@ Compile `scripting/zombiemod.sp` with `spcomp` from SourceMod 1.12, with `script
 
 ## Credits
 
+Everybody who helped is in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
 - **Zombie Mod** by myst for [titan.tf](https://titan.tf). This repo is a rewrite of that plugin.
 - **TF2Attributes** by FlaminSarge changes the stats of players. It is a plugin of its own and is not part of this repo.
 - Team Fortress 2 and its sounds and skins belong to Valve. None of those files are in this repo.
