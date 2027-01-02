@@ -18,7 +18,7 @@ on:
         description: How many times faster than real time (1 to 4). The server FPS only counts at 1
         default: "1"
       line:
-        description: 0 or 1 plays only the plugin's bots and waits in that line, empty plays TF2's own bots too
+        description: 0 or 1 plays only the plugin's bots, empty plays TF2's own bots too
         default: ""
       version:
         description: Play the plugin of this earlier release, for example v1.0.22 (empty = main)
@@ -33,9 +33,8 @@ permissions:
 jobs:
   play:
     name: zm_bots ${{ matrix.smart }}
-    # The whole organisation shares 20 runners: at most two of these at a time, the others wait in line
-    # (titantf/titan#991).
-    concurrency: { group: "live-test-${{ inputs.line || matrix.smart }}", queue: max }
+    # The whole organisation shares 20 runners: one of these at a time, the others wait in line (titantf/titan#991).
+    concurrency: { group: live-test, queue: max }
     runs-on: ubuntu-22.04 # it still has the 32-bit packages the server needs
     timeout-minutes: 60
     strategy:
