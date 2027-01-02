@@ -47,6 +47,14 @@ static void Class_ApplyStats(int client)
 		case ZMRole_Zombie:
 		{
 			group = "zombie";
+			int kind = view_as<int>(Special_Kind(client));
+			if (kind != 0)
+			{
+				health = g_Kind[kind].health;
+				speed = g_Kind[kind].speed / Config_GameSpeed(class);
+				Class_AddGroup(client, "zombie", class, speed);
+				strcopy(group, sizeof(group), g_sSpecialNames[kind]);
+			}
 		}
 		case ZMRole_LastHuman:
 		{

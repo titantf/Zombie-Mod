@@ -761,12 +761,18 @@ static void BotMove_Zombie(int client, const float origin[3], float now)
 	{
 		return;
 	}
+	float there[3];
+	if (Special_Kind(client) != ZMSpecial_None
+		&& Special_BotThinks(client, origin, BotMove_NearestEnemy(client, origin, 750.0, there), there))
+	{
+		g_Mind[client].mode = Move_Stand;
+		return;
+	}
 	bool ignore = now < g_Mind[client].ignoreUntil;
 	if (!ignore && BotMove_AttackBuilding(client, origin))
 	{
 		return;
 	}
-	float there[3];
 	int human = BotMove_NearestEnemy(client, origin, 700.0, there);
 	if (!ignore && human > 0 && FloatAbs(there[2] - origin[2]) < 100.0 && BotMove_IsNearOnFoot(client, origin, there)
 		&& BotMove_IsStraight(origin, there))
@@ -1081,6 +1087,10 @@ static void BotMove_Human(int client, const float origin[3])
 		return;
 	}
 	float there[3];
+	if (running && Ability_PuddleAt(origin, 30.0, there) != -1 && BotMove_Leave(client, origin, there))
+	{
+		return;
+	}
 	int zombie = running ? BotMove_NearestEnemy(client, origin, MOVE_WATCH, there) : 0;
 	if (zombie > 0 && GetVectorDistance(origin, there) < MOVE_STEP_BACK && !BotMove_AtSentry(client, origin)
 		&& BotMove_StepBack(client, origin))
@@ -1476,6 +1486,30 @@ static bool BotMove_StepBack(int client, const float origin[3])
 	return true;
 }
 
+// Out of a burning puddle by the shortest way that is clear.
+static bool BotMove_Leave(int client, const float origin[3], const float middle[3])
+{
+	float out[3], turn[3];
+	SubtractVectors(origin, middle, out);
+	GetVectorAngles(out, turn);
+	static const float sides[] = { 0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0 };
+	for (int i = 0; i < sizeof(sides); i++)
+	{
+		float angles[3], ahead[3], goal[3];
+		angles[1] = turn[1] + sides[i];
+		GetAngleVectors(angles, ahead, NULL_VECTOR, NULL_VECTOR);
+		ScaleVector(ahead, 170.0);
+		AddVectors(origin, ahead, goal);
+		if (BotMove_IsStraight(origin, goal))
+		{
+			g_Mind[client].mode = Move_Walk;
+			g_Mind[client].goal = goal;
+			return true;
+		}
+	}
+	return false;
+}
+
 static float BotMove_Closest(const float origin[3], const float places[MAXPLAYERS + 1][3], int count)
 {
 	float closest = NAV_FAR;
@@ -1535,6 +1569,7 @@ static int BotMove_NearestEnemy(int client, const float origin[3], float reach, 
 		float place[3];
 		GetClientAbsOrigin(other, place);
 		float distance = GetVectorDistance(origin, place);
+		distance *= zombie && TF2_IsPlayerInCondition(other, TFCond_Milked) ? 0.5 : 1.0;		// Covered in slime
 		if (distance >= reach || (zombie && distance > 150.0 && BotMove_IsHidden(other)) || !BotMove_InSight(origin, place))
 		{
 			continue;

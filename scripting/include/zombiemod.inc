@@ -23,6 +23,16 @@ enum ZMState
 	ZMState_Ended		// A side has won, the next round is coming
 };
 
+/** What a zombie can be for one life. */
+enum ZMSpecial
+{
+	ZMSpecial_None = 0,	// A normal zombie, an alpha or no zombie
+	ZMSpecial_Bloater,	// Bursts and covers humans in slime
+	ZMSpecial_Leaper,	// Leaps at a human and holds them down
+	ZMSpecial_Screamer,	// Makes other zombies faster and calls the dead ones
+	ZMSpecial_Spitter	// Spits a puddle that burns
+};
+
 /** @return		Where the round is. */
 native ZMState ZM_GetState();
 
@@ -54,6 +64,23 @@ native int ZM_GetTimeLeft();
  */
 native bool ZM_Infect(int client, int attacker = 0, bool alpha = false);
 
+/**
+ * @param client	Client index.
+ * @return			What kind of special zombie the player is in this life.
+ * @error			Invalid client index.
+ */
+native ZMSpecial ZM_GetSpecial(int client);
+
+/**
+ * Makes a zombie special at the next spawn. Alphas cannot be.
+ *
+ * @param client	Client index.
+ * @param special	The kind, or ZMSpecial_None for a normal one.
+ * @return			False if the player is not a normal zombie, or the kind is not in the config.
+ * @error			Invalid client index or kind.
+ */
+native bool ZM_SetSpecial(int client, ZMSpecial special);
+
 /** The setup time began. */
 forward void ZM_OnSetupStart(int players);
 
@@ -83,6 +110,12 @@ forward void ZM_OnLastHuman(int client);
 /** A side has won. */
 forward void ZM_OnRoundEnd(bool humansWon, int survivors);
 
+/** A zombie spawned as a special one. */
+forward void ZM_OnSpecial(int client, ZMSpecial special);
+
+/** A special zombie used its ability. */
+forward void ZM_OnSpecialUsed(int client, ZMSpecial special);
+
 public SharedPlugin __pl_zombiemod =
 {
 	name = "zombiemod",
@@ -102,5 +135,7 @@ public void __pl_zombiemod_SetNTVOptional()
 	MarkNativeAsOptional("ZM_IsMarked");
 	MarkNativeAsOptional("ZM_GetTimeLeft");
 	MarkNativeAsOptional("ZM_Infect");
+	MarkNativeAsOptional("ZM_GetSpecial");
+	MarkNativeAsOptional("ZM_SetSpecial");
 }
 #endif

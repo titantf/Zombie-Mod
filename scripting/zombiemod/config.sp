@@ -1,4 +1,4 @@
-// configs/zombiemod.cfg: classes, stats, weapons, alphas and sounds.
+// configs/zombiemod.cfg: classes, stats, weapons, alphas, special zombies and sounds.
 
 enum struct ClassStats
 {
@@ -14,6 +14,21 @@ enum struct Stat
 	float value;
 }
 
+enum struct SpecialKind
+{
+	float weight;		// How often next to the other kinds, 0 for never
+	int most;			// At one time
+	TFClassType class;
+	int health;
+	float speed;
+	float cooldown;
+	float radius;
+	float time;
+	float damage;		// Each second
+	float power;		// Speed of a leap or a spit
+	int color[3];
+}
+
 enum struct AlphaStep
 {
 	int players;	// From this many players on
@@ -25,6 +40,9 @@ static const int g_iGameHealth[] = { 0, 125, 125, 200, 175, 150, 300, 175, 125, 
 static const float g_flGameSpeed[] = { 0.0, 400.0, 300.0, 240.0, 280.0, 320.0, 230.0, 300.0, 320.0, 300.0 };
 
 ClassStats g_Class[sizeof(g_sClassNames)];
+SpecialKind g_Kind[sizeof(g_sSpecialNames)];
+float g_fSpecialChance;		// That a dead zombie comes back as a special one
+float g_fSpecialPart;		// Most of all zombies that are special at one time
 StringMap g_hWeapons;		// "human 60" or "zombie 44" -> "classname index"
 StringMap g_hZombieKeeps;	// Weapon class names zombies may use next to their melee weapon
 StringMap g_hSounds;		// Moment -> ArrayList of sound paths
@@ -60,6 +78,10 @@ static void Config_Clear()
 		g_Class[i].zombieHealth = g_iGameHealth[i];
 		g_Class[i].humanSpeed = g_flGameSpeed[i];
 		g_Class[i].zombieSpeed = g_flGameSpeed[i];
+	}
+	for (int i = 0; i < sizeof(g_Kind); i++)
+	{
+		g_Kind[i].weight = 0.0;
 	}
 }
 
@@ -99,6 +121,7 @@ void Config_Load()
 	Config_LoadStats(kv);
 	Config_LoadWeapons(kv);
 	Config_LoadAlphas(kv);
+	Config_LoadSpecials(kv);
 	Config_LoadSounds(kv);
 	delete kv;
 }
@@ -206,6 +229,44 @@ static void Config_LoadAlphas(KeyValues kv)
 		g_hAlphas.PushArray(step);
 	}
 	while (kv.GotoNextKey(false));
+}
+
+// A config from before the special zombies has no such part, so there are none.
+static void Config_LoadSpecials(KeyValues kv)
+{
+	kv.Rewind();
+	if (!kv.JumpToKey("specials"))
+	{
+		return;
+	}
+	g_fSpecialChance = kv.GetFloat("chance", 0.3);
+	g_fSpecialPart = kv.GetFloat("most", 0.3);
+	for (int i = 1; i < sizeof(g_Kind); i++)
+	{
+		if (!kv.JumpToKey(g_sSpecialNames[i]))
+		{
+			continue;
+		}
+		char class[16], color[32], parts[3][8];
+		kv.GetString("class", class, sizeof(class));
+		kv.GetString("color", color, sizeof(color), "255 255 255");
+		ExplodeString(color, " ", parts, sizeof(parts), sizeof(parts[]));
+		for (int j = 0; j < 3; j++)
+		{
+			g_Kind[i].color[j] = StringToInt(parts[j]);
+		}
+		g_Kind[i].class = TF2_GetClass(class);
+		g_Kind[i].weight = g_Kind[i].class == TFClass_Unknown ? 0.0 : kv.GetFloat("weight", 1.0);
+		g_Kind[i].most = kv.GetNum("most", 2);
+		g_Kind[i].health = kv.GetNum("health", 200);
+		g_Kind[i].speed = kv.GetFloat("speed", 300.0);
+		g_Kind[i].cooldown = kv.GetFloat("cooldown", 10.0);
+		g_Kind[i].radius = kv.GetFloat("radius", 200.0);
+		g_Kind[i].time = kv.GetFloat("time", 5.0);
+		g_Kind[i].damage = kv.GetFloat("damage", 0.0);
+		g_Kind[i].power = kv.GetFloat("power", 800.0);
+		kv.GoBack();
+	}
 }
 
 static void Config_LoadSounds(KeyValues kv)

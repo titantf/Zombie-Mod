@@ -23,6 +23,7 @@ void Players_Reset(int client)
 {
 	delete g_Player[client].respawnTimer;
 	Class_Forget(client);
+	Special_Reset(client);
 	g_Player[client].role = ZMRole_None;
 	g_Player[client].marked = false;
 	g_Player[client].markedLowest = 0;
@@ -137,7 +138,9 @@ public void Event_Death(Event event, const char[] name, bool dontBroadcast)
 		Infect(client, attacker > 0 && IsZombie(attacker) ? attacker : 0, false);
 		return;
 	}
+	Special_OnDeath(client);
 	Players_ZombieDied(client, attacker > 0 && IsHuman(attacker) ? attacker : 0);
+	Special_Choose(client);
 	Respawn_Queue(client);
 }
 

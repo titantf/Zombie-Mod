@@ -40,6 +40,9 @@
 #include "zombiemod/respawn.sp"
 #include "zombiemod/infect.sp"
 #include "zombiemod/damage.sp"
+#include "zombiemod/effects.sp"
+#include "zombiemod/abilities.sp"
+#include "zombiemod/special.sp"
 #include "zombiemod/hud.sp"
 #include "zombiemod/navmesh.sp"
 #include "zombiemod/botmove.sp"
@@ -89,6 +92,8 @@ public void OnPluginStart()
 public void OnMapStart()
 {
 	Look_OnMapStart();
+	Effects_Prepare();
+	Ability_OnMapStart();
 	Round_OnMapStart();
 	Bots_OnMapStart();
 }
@@ -148,5 +153,9 @@ public void TF2_OnConditionRemoved(int client, TFCond condition)
 public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype,
 	int &cmdnum, int &tickcount, int &seed, int mouse[2])
 {
+	if (!IsFakeClient(client))
+	{
+		return Special_Buttons(client, buttons) ? Plugin_Changed : Plugin_Continue;
+	}
 	return BotMove_Run(client, buttons, vel, angles);
 }

@@ -34,6 +34,12 @@ char g_sClassNames[][] =
 	"none", "scout", "sniper", "soldier", "demoman", "medic", "heavy", "pyro", "spy", "engineer"
 };
 
+// In the order of ZMSpecial. The config, the texts and the log use these names.
+char g_sSpecialNames[][] =
+{
+	"none", "bloater", "leaper", "screamer", "spitter"
+};
+
 void ClassName(TFClassType class, char[] name, int length)
 {
 	strcopy(name, length, g_sClassNames[view_as<int>(class)]);

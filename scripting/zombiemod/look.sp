@@ -66,16 +66,26 @@ void Look_Apply(int client)
 		}
 		if (g_Player[client].role == ZMRole_Alpha)
 		{
-			SetEntityRenderColor(client, 120, 255, 120, 255);
-			int flesh = Look_Flesh(client);
-			if (flesh != -1)
-			{
-				SetEntityRenderColor(flesh, 120, 255, 120, 255);
-			}
+			Look_Color(client, 120, 255, 120);
 			Look_Resize(client, g_cvAlphaScale.FloatValue);
+		}
+		int kind = view_as<int>(Special_Kind(client));
+		if (kind != 0)
+		{
+			Look_Color(client, g_Kind[kind].color[0], g_Kind[kind].color[1], g_Kind[kind].color[2]);
 		}
 	}
 	Look_Outline(client);
+}
+
+static void Look_Color(int client, int red, int green, int blue)
+{
+	SetEntityRenderColor(client, red, green, blue, 255);
+	int flesh = Look_Flesh(client);
+	if (flesh != -1)
+	{
+		SetEntityRenderColor(flesh, red, green, blue, 255);
+	}
 }
 
 void Look_Clear(int client)

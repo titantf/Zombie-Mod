@@ -100,6 +100,7 @@ void Round_StartSetup()
 	Round_SetState(ZMState_Setup);
 	g_iTimeLeft = g_cvSetupTime.IntValue;
 	Settings_FastBuild(g_cvFastBuild.BoolValue);
+	Special_OnSetup();
 	Bots_OnSetup();
 	int players;
 	for (int client = 1; client <= MaxClients; client++)
@@ -357,6 +358,7 @@ static void Round_End(bool humansWon, const char[] reason)
 {
 	int survivors = CountLivingHumans();
 	Bots_OnEnd(survivors);
+	Special_OnEnd();
 	Round_SetState(ZMState_Ended);
 	if (humansWon)
 	{

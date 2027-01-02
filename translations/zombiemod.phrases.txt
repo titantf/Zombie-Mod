@@ -217,4 +217,117 @@
 	{
 		"en"		"Killing a zombie gives a human some health."
 	}
+	"Special Offer"
+	{
+		"en"		"You come back as a special zombie. The first one is yours if you pick nothing."
+	}
+	"none offer"
+	{
+		"en"		"A normal zombie"
+	}
+	"bloater"
+	{
+		"en"		"Bloater"
+	}
+	"bloater offer"
+	{
+		"en"		"Bloater: bursts and covers humans in slime"
+	}
+	"bloater help"
+	{
+		"en"		"Bloater: walk into the humans. You burst when you die or when you right click. Zombies heal on slimed humans."
+	}
+	"bloater warning"
+	{
+		"en"		"A Bloater is coming. Kill it far away: it bursts, and zombies run at everybody it covers in slime."
+	}
+	"leaper"
+	{
+		"en"		"Leaper"
+	}
+	"leaper offer"
+	{
+		"en"		"Leaper: jumps at a human and holds them down"
+	}
+	"leaper help"
+	{
+		"en"		"Leaper: look at a human and right click to leap. Hold them for 3 seconds and they are marked. Any hit by another human throws you off."
+	}
+	"leaper warning"
+	{
+		"en"		"A Leaper is coming. It holds one human down: hit it to free them, and stay close to each other."
+	}
+	"screamer"
+	{
+		"en"		"Screamer"
+	}
+	"screamer offer"
+	{
+		"en"		"Screamer: makes zombies faster and calls the dead ones"
+	}
+	"screamer help"
+	{
+		"en"		"Screamer: right click to scream. Zombies around you run faster, and the dead ones come back at once."
+	}
+	"screamer warning"
+	{
+		"en"		"A Screamer is coming. Kill it first: its scream calls the dead zombies back."
+	}
+	"spitter"
+	{
+		"en"		"Spitter"
+	}
+	"spitter offer"
+	{
+		"en"		"Spitter: sets the ground on fire from far away"
+	}
+	"spitter help"
+	{
+		"en"		"Spitter: right click to spit in an arc. The puddle burns humans for 6 seconds."
+	}
+	"spitter warning"
+	{
+		"en"		"A Spitter is coming. Leave its burning puddle. A Pyro can blow the spit away and put the puddle out, and it does not burn in water."
+	}
+	"You Are Special"
+	{
+		"#format"	"{1:s}"
+		"en"		"You are a {1}!"
+	}
+	"Hud Special"
+	{
+		"#format"	"{1:s}"
+		"en"		"{1}: right click is ready"
+	}
+	"Hud Special Wait"
+	{
+		"#format"	"{1:s},{2:d}"
+		"en"		"{1}: right click in {2}"
+	}
+	"Slimed"
+	{
+		"en"		"You are covered in slime. Zombies come for you first!"
+	}
+	"Pinned"
+	{
+		"en"		"A Leaper holds you down. A teammate has to hit it!"
+	}
+	"Freed"
+	{
+		"en"		"You are free!"
+	}
+	"Freed By"
+	{
+		"#format"	"{1:N}"
+		"en"		"{1} hit the Leaper that held you."
+	}
+	"Admin Special"
+	{
+		"#format"	"{1:d}"
+		"en"		"{1} zombies changed."
+	}
+	"Tip 15"
+	{
+		"en"		"Some zombies come back with an ability of their own. Their color shows which one it is: yellow bursts, blue leaps, purple screams and orange spits fire."
+	}
 }

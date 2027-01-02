@@ -115,6 +115,18 @@ static void Respawn_ForgetTimer(Handle timer)
 	}
 }
 
+// Comes back in a second. False when it was about to anyway.
+bool Respawn_Hurry(int client)
+{
+	if (g_Player[client].respawnTimer == null)
+	{
+		return false;
+	}
+	delete g_Player[client].respawnTimer;
+	g_Player[client].respawnTimer = CreateTimer(1.0, Timer_Respawn, GetClientUserId(client));
+	return true;
+}
+
 public Action Timer_Respawn(Handle timer, any userid)
 {
 	int client = GetClientOfUserId(userid);
@@ -139,7 +151,9 @@ void Respawn_Now(int client)
 	{
 		Respawn_PickBotClass(client);
 	}
+	int own = Special_BeforeSpawn(client);
 	TF2_RespawnPlayer(client);
+	Special_AfterSpawn(client, own);
 	if (!zombie || !IsPlayerAlive(client))
 	{
 		return;
@@ -169,7 +183,7 @@ void Respawn_PickBotClass(int client)
 		return;
 	}
 	static const TFClassType fighters[] = { TFClass_Scout, TFClass_Soldier, TFClass_Pyro, TFClass_DemoMan, TFClass_Heavy };
-	switch (TF2_GetPlayerClass(client))
+	switch (view_as<TFClassType>(GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass")))	// A special zombie had a class that was not its own
 	{
 		case TFClass_Engineer, TFClass_Medic, TFClass_Sniper, TFClass_Spy:
 		{

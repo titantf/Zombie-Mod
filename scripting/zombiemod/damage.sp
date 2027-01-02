@@ -95,7 +95,7 @@ public void Frame_Mark(any data)
 	}
 }
 
-static bool Damage_IsProtected(int client)
+bool Damage_IsProtected(int client)
 {
 	return TF2_IsPlayerInCondition(client, TFCond_Ubercharged) || TF2_IsPlayerInCondition(client, TFCond_UberchargedHidden)
 		|| TF2_IsPlayerInCondition(client, TFCond_UberchargedCanteen) || TF2_IsPlayerInCondition(client, TFCond_Bonked);
@@ -147,6 +147,10 @@ public void Damage_OnTakePost(int victim, int attacker, int inflictor, float dam
 	if (g_State != ZMState_Off && !IsPlayerAlive(victim))
 	{
 		Death_Body(victim, damagetype, damagecustom);
+	}
+	if (g_State == ZMState_Running && damage > 0.0 && IsPlaying(attacker) && IsHuman(attacker) && IsZombie(victim))
+	{
+		Ability_OnHurt(victim, attacker);
 	}
 	if (g_State == ZMState_Running && damage > 0.0 && g_Player[victim].role == ZMRole_Alpha && IsPlaying(attacker) && IsHuman(attacker))
 	{

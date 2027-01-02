@@ -1,5 +1,13 @@
 # Changelog
 
+## Special zombies
+
+- Now and then a dead zombie comes back with an ability of its own, for one life: the Bloater bursts, the Leaper holds a human down, the Screamer calls the dead ones back and the Spitter sets the ground on fire. Right click uses it.
+- Players choose between two of them and a normal zombie while they are dead. Bots play them too.
+- Each has its own color and shape, and a way to beat it. The [README](README.md#special-zombies) has a table.
+- New setting: `zm_specials`, 0 for the mode as it was. All numbers are in the part `specials` of `configs/zombiemod.cfg`.
+- New command: `sm_zm_special`. New natives and forwards: `ZM_GetSpecial`, `ZM_SetSpecial`, `ZM_OnSpecial` and `ZM_OnSpecialUsed`.
+
 ## Bots that move and shoot
 
 - Zombie bots no longer stand still. One without a human to hunt, without a way or near a place where others got stuck walks on and looks for another way.

@@ -1,6 +1,6 @@
 // The line at the top of the screen, and the tips in the chat.
 
-#define TIP_COUNT 14
+#define TIP_COUNT 15
 
 static Handle g_hHud;
 static int g_iNextTip;
@@ -47,15 +47,30 @@ void Hud_Show()
 			}
 			case ZMState_Running:
 			{
-				ShowSyncHudText(client, g_hHud, "%t\n%t", "Hud Round", g_iTimeLeft / 60, g_iTimeLeft % 60, humans, zombies,
-					Hud_Role(client));
+				char role[96];
+				Hud_Role(client, role, sizeof(role));
+				ShowSyncHudText(client, g_hHud, "%t\n%s", "Hud Round", g_iTimeLeft / 60, g_iTimeLeft % 60, humans, zombies, role);
 			}
 		}
 	}
 }
 
-static char[] Hud_Role(int client)
+static void Hud_Role(int client, char[] role, int length)
 {
+	int kind = view_as<int>(Special_Kind(client));
+	if (kind != 0 && IsPlayerAlive(client))
+	{
+		char name[32];
+		FormatEx(name, sizeof(name), "%T", g_sSpecialNames[kind], client);
+		int wait = Special_Wait(client);
+		if (wait > 0)
+		{
+			FormatEx(role, length, "%T", "Hud Special Wait", client, name, wait);
+			return;
+		}
+		FormatEx(role, length, "%T", "Hud Special", client, name);
+		return;
+	}
 	char phrase[24] = "Hud Watching";
 	switch (g_Player[client].role)
 	{
@@ -80,7 +95,7 @@ static char[] Hud_Role(int client)
 			phrase = "Hud Alpha";
 		}
 	}
-	return phrase;
+	FormatEx(role, length, "%T", phrase, client);
 }
 
 // Once a second.
@@ -93,6 +108,9 @@ void Hud_Tips()
 	g_iTipWait = 0;
 	char phrase[16];
 	FormatEx(phrase, sizeof(phrase), "Tip %d", g_iNextTip + 1);
-	ChatAll("%t", phrase);
 	g_iNextTip = (g_iNextTip + 1) % TIP_COUNT;
+	if (TranslationPhraseExists(phrase))		// The texts can be older than the plugin
+	{
+		ChatAll("%t", phrase);
+	}
 }

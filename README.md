@@ -13,6 +13,8 @@ Humans against zombies for Team Fortress 2, from [titan.tf](https://titan.tf). E
 5. **Last human.** The only one left gets much more health, damage and speed.
 6. **End.** The humans win when the time runs out. The zombies win when no human is left.
 
+Now and then a dead zombie comes back as a [special one](#special-zombies).
+
 It runs on any TF2 map: objectives, spawn rooms and gates are taken out of the way for the round. All nine classes work on both sides. Players who join late start as zombies. Bots play too, see [Bots](#bots). Players download nothing, because every sound comes with TF2.
 
 ## Install
@@ -59,6 +61,7 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_bots` | `1` | Human bots spread out over the classes, build and hold one place together, and zombie bots hunt them. 0: TF2's own bots. |
 | `zm_bot_balance` | `1` | Zombie bots push harder while the humans have it easy and after a round they won, and less in the other case. They come back sooner and closer, and hits by bots and their sentries hurt them less. Hits by real players always count in full. Starts new on every map. |
 | `zm_bot_engineers` | `3` | Most Engineers among the humans that bots fill up to. Never more than `zm_max_sentries`. |
+| `zm_specials` | `1` | Some dead zombies come back as a [special one](#special-zombies), with an ability of its own. 0: never. |
 | `zm_last_human` | `1` | Make the last human stronger. |
 | `zm_outline` | `2` | Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised. |
 | `zm_zombie_look` | `1` | Give zombies TF2's zombie skins with flesh and bones, and Halloween voices. |
@@ -74,9 +77,22 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_open_doors` | `1` | Open the doors and gates of the map for the whole round. |
 | `zm_tips` | `60` | Seconds between two tips in the chat. 0: no tips. |
 
-Classes, health, speed, stats, weapon swaps, the number of alphas and the sounds are in `addons/sourcemod/configs/zombiemod.cfg`. The plugin reads that file at every map start.
+Classes, health, speed, stats, weapon swaps, the number of alphas, the special zombies and the sounds are in `addons/sourcemod/configs/zombiemod.cfg`. The plugin reads that file at every map start.
 
 While the mode runs it turns team balance, scrambling, stalemates and dropped weapons off. The values from before come back when it stops.
+
+## Special zombies
+
+A dead zombie that is no alpha comes back as a special one now and then, for one life. Players choose between two kinds and a normal zombie, and get the first when they choose nothing. Right click uses the ability. Each kind has its own color and shape.
+
+| Zombie | What it does | How to beat it |
+| --- | --- | --- |
+| **Bloater**, a Heavy with a huge body, yellow | Bursts when it dies or right clicks. Humans around it are slow for a moment and covered in slime: zombies heal on them, and zombie bots run at them first. | Kill it far away. It swells with a hiss before it bursts by itself. |
+| **Leaper**, a Scout with big hands, blue | Leaps at a human and holds them down. After 3 seconds the human is marked. | Any hit by another human throws it off. Stay close to each other. |
+| **Screamer**, a Medic with a big head, purple | Its scream makes zombies around it faster and calls the dead ones back at once. | Kill it first. |
+| **Spitter**, a Pyro, orange | Spits in an arc. The ground burns for 6 seconds where it lands. | Leave the puddle. A Pyro's airblast sends the spit away and puts the puddle out, and nothing burns in water. |
+
+How often they come, how many there can be and every number of theirs is in the part `specials` of `configs/zombiemod.cfg`. A `weight` of `0` turns one of them off, and `zm_specials 0` turns all of them off. Bots play them too, and human bots walk out of the fire.
 
 ## Bots
 
@@ -100,13 +116,14 @@ On a map without a navigation mesh bots cannot walk. They still spread out over 
 | --- | --- | --- |
 | `sm_zombiemod` | everyone | Explains the mode in chat. |
 | `sm_zm_infect <player> [alpha]` | slay admins | Turns a human into a zombie or an alpha. |
+| `sm_zm_special <player> <kind>` | slay admins | A zombie comes back as this special kind. |
 | `sm_zm_time <seconds>` | admins | Adds time to the round. A minus takes it off. |
 | `sm_zm_restart` | admins | Starts a new round. |
 | `sm_zm_status` | admins | Shows the round and who is on which side. |
 
 ## For other plugins
 
-[`scripting/include/zombiemod.inc`](scripting/include/zombiemod.inc) has natives to read the round and each player's role, and forwards for the setup, the alphas, infections, kills, the last human and the end of the round. Use them for rewards or stats, so this plugin can stay as it is.
+[`scripting/include/zombiemod.inc`](scripting/include/zombiemod.inc) has natives to read the round, each player's role and special kind, and forwards for the setup, the alphas, infections, kills, special zombies and their abilities, the last human and the end of the round. Use them for rewards or stats, so this plugin can stay as it is.
 
 ## Build it yourself
 

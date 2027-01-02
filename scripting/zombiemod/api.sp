@@ -8,6 +8,8 @@ GlobalForward g_hOnAlphaDamaged;
 GlobalForward g_hOnZombieKilled;
 GlobalForward g_hOnLastHuman;
 GlobalForward g_hOnRoundEnd;
+GlobalForward g_hOnSpecial;
+GlobalForward g_hOnSpecialUsed;
 
 void Api_Create()
 {
@@ -17,6 +19,8 @@ void Api_Create()
 	CreateNative("ZM_IsMarked", Native_IsMarked);
 	CreateNative("ZM_GetTimeLeft", Native_GetTimeLeft);
 	CreateNative("ZM_Infect", Native_Infect);
+	CreateNative("ZM_GetSpecial", Native_GetSpecial);
+	CreateNative("ZM_SetSpecial", Native_SetSpecial);
 	g_hOnSetupStart = new GlobalForward("ZM_OnSetupStart", ET_Ignore, Param_Cell);
 	g_hOnRoundStart = new GlobalForward("ZM_OnRoundStart", ET_Ignore, Param_Cell, Param_Cell);
 	g_hOnAlphaChosen = new GlobalForward("ZM_OnAlphaChosen", ET_Ignore, Param_Cell);
@@ -25,6 +29,8 @@ void Api_Create()
 	g_hOnZombieKilled = new GlobalForward("ZM_OnZombieKilled", ET_Ignore, Param_Cell, Param_Cell, Param_Cell);
 	g_hOnLastHuman = new GlobalForward("ZM_OnLastHuman", ET_Ignore, Param_Cell);
 	g_hOnRoundEnd = new GlobalForward("ZM_OnRoundEnd", ET_Ignore, Param_Cell, Param_Cell);
+	g_hOnSpecial = new GlobalForward("ZM_OnSpecial", ET_Ignore, Param_Cell, Param_Cell);
+	g_hOnSpecialUsed = new GlobalForward("ZM_OnSpecialUsed", ET_Ignore, Param_Cell, Param_Cell);
 }
 
 // The first parameter as a client, or 0 (always an empty player) after an error.
@@ -64,6 +70,27 @@ public any Native_Infect(Handle plugin, int params)
 	int client = Api_Client();
 	int attacker = GetNativeCell(2);
 	return IsPlaying(client) && Infect(client, IsPlaying(attacker) ? attacker : 0, GetNativeCell(3));
+}
+
+public any Native_GetSpecial(Handle plugin, int params)
+{
+	return Special_Kind(Api_Client());
+}
+
+public any Native_SetSpecial(Handle plugin, int params)
+{
+	int client = Api_Client();
+	int kind = GetNativeCell(2);
+	if (kind < 0 || kind >= sizeof(g_sSpecialNames))
+	{
+		return ThrowNativeError(SP_ERROR_NATIVE, "Special zombie %d is invalid", kind);
+	}
+	if (!IsPlaying(client) || g_Player[client].role != ZMRole_Zombie || (kind != 0 && g_Kind[kind].health == 0))
+	{
+		return false;
+	}
+	Special_SetNext(client, view_as<ZMSpecial>(kind));
+	return true;
 }
 
 void Api_Call(GlobalForward which, any first, any second = 0, any third = 0, int count = 1)

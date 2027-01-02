@@ -64,6 +64,15 @@ void Sound_One(int client, const char[] moment)
 	}
 }
 
+void Sound_Place(const char[] moment, const float origin[3])
+{
+	char path[PLATFORM_MAX_PATH];
+	if (Sound_Pick(moment, path, sizeof(path)))
+	{
+		EmitAmbientSound(path, origin);
+	}
+}
+
 void Sound_At(int client, const char[] moment)
 {
 	char path[PLATFORM_MAX_PATH];

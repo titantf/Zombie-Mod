@@ -5,7 +5,8 @@
 #   live-test.sh <map> <bots> <rounds> <zm_bots> <out dir> [times faster than real time]
 #
 # It passes when the rounds were played, the server is still there and SourceMod logged no error. With zm_bots 1 on a
-# map with a navigation mesh, sentries must stand at the end of every setup too.
+# map with a navigation mesh, sentries must stand at the end of every setup too, and from three rounds on every kind of
+# special zombie must have come and used its ability.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && $(id -u) == 0 && ! -e /srv/tf2 ]] || { echo "only as root on a fresh GitHub-hosted runner"; exit 2; }
 MAP=$1 BOTS=$2 ROUNDS=$3 SMART=$4 OUT=$5 SPEED=${6:-1}
@@ -121,7 +122,7 @@ errors | cut -c1-200 | sort | uniq -c | sort -rn | head -n 20
 {
 	echo "**$MAP, $BOTS bots, zm_bots $SMART**: server FPS ${FPS:-not measured}, $STUCK stuck lines, $ERRORS error lines"
 	echo "$ZOMBIES zombies at most, $DRESSED with flesh, $ENTITIES entities. Bodies: $BODIES"
-	echo '```'; smlog | grep -oE '(Setup: |Round: |Round over: |Bots: |Still: |Charge: ).*'; echo '```'
+	echo '```'; smlog | grep -oE '(Setup: |Round: |Round over: |Bots: |Still: |Charge: |Special: |Effects: ).*'; echo '```'
 } >>"$GITHUB_STEP_SUMMARY"
 [[ $ERRORS == 0 ]] || die "$ERRORS lines in SourceMod's error log"
 smlog | grep -q 'Class pick: human stayed, class waits' || die "no human picked another class"
@@ -134,6 +135,11 @@ if [[ $SMART == 1 ]] && smlog | grep -q 'Bots: read a navigation mesh'; then
 	read -r STOOD LONGEST <<<"$(smlog | sed -nE 's/.*Bots: ([0-9]+) zombie bots and ([0-9]+) human bots stood still .* the longest ([0-9]+) s.*/\1 \2 \3/p' |
 		awk '{ n += $1 + $2; if ($3 > m) m = $3 } END { print n + 0, m + 0 }')"
 	((STOOD <= ROUNDS && LONGEST <= 30)) || die "bots stood still without a reason $STOOD times in $ROUNDS rounds, the longest $LONGEST s"
+	if ((ROUNDS >= 3)); then
+		smlog | sed -nE 's/.*Special: (\w+) came ([0-9]+) times, used its ability ([0-9]+) times.*/\1 \2 \3/p' |
+			awk '{ came[$1] += $2; used[$1] += $3 } END { for (k in came) { print k, came[k], used[k]; n++; bad += !came[k] || !used[k] } exit !n || bad }' ||
+			die "a kind of special zombie did not come or did nothing"
+	fi
 fi
 say "PASSED"
 send quit

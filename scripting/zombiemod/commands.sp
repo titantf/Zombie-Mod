@@ -4,6 +4,7 @@ void Commands_Create()
 {
 	RegConsoleCmd("sm_zombiemod", Command_Help, "Shows how Zombie Mod works");
 	RegAdminCmd("sm_zm_infect", Command_Infect, ADMFLAG_SLAY, "sm_zm_infect <player> [alpha]: turns a human into a zombie");
+	RegAdminCmd("sm_zm_special", Command_Special, ADMFLAG_SLAY, "sm_zm_special <player> <bloater|leaper|screamer|spitter>: a zombie comes back as this kind");
 	RegAdminCmd("sm_zm_time", Command_Time, ADMFLAG_GENERIC, "sm_zm_time <seconds>: adds time to the round, or takes it off with a minus");
 	RegAdminCmd("sm_zm_restart", Command_Restart, ADMFLAG_GENERIC, "Starts a new round");
 	RegAdminCmd("sm_zm_status", Command_Status, ADMFLAG_GENERIC, "Shows the round and who is on which side");
@@ -50,6 +51,50 @@ public Action Command_Infect(int client, int args)
 	}
 	LogAction(client, -1, "\"%L\" infected %d players", client, infected);
 	ReplyToCommand(client, "[Zombie Mod] %t", "Admin Infected", infected);
+	return Plugin_Handled;
+}
+
+public Action Command_Special(int client, int args)
+{
+	char pattern[MAX_NAME_LENGTH], kindName[16], name[MAX_TARGET_LENGTH];
+	GetCmdArg(1, pattern, sizeof(pattern));
+	GetCmdArg(2, kindName, sizeof(kindName));
+	int kind;
+	for (int i = 1; i < sizeof(g_sSpecialNames); i++)
+	{
+		if (StrEqual(kindName, g_sSpecialNames[i], false) && g_Kind[i].health > 0)
+		{
+			kind = i;
+		}
+	}
+	if (kind == 0)
+	{
+		ReplyToCommand(client, "[Zombie Mod] sm_zm_special <player> <bloater|leaper|screamer|spitter>");
+		return Plugin_Handled;
+	}
+	int targets[MAXPLAYERS];
+	bool translated;
+	int count = ProcessTargetString(pattern, client, targets, sizeof(targets), 0, name, sizeof(name), translated);
+	if (count <= 0)
+	{
+		ReplyToTargetError(client, count);
+		return Plugin_Handled;
+	}
+	int changed;
+	for (int i = 0; i < count; i++)
+	{
+		if (g_State == ZMState_Running && IsPlaying(targets[i]) && g_Player[targets[i]].role == ZMRole_Zombie)
+		{
+			Special_SetNext(targets[i], view_as<ZMSpecial>(kind));
+			if (IsPlayerAlive(targets[i]))
+			{
+				Respawn_Now(targets[i]);
+			}
+			changed++;
+		}
+	}
+	LogAction(client, -1, "\"%L\" made %d zombies a %s", client, changed, g_sSpecialNames[kind]);
+	ReplyToCommand(client, "[Zombie Mod] %t", "Admin Special", changed);
 	return Plugin_Handled;
 }
 
