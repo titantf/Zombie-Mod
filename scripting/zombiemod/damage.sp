@@ -28,12 +28,22 @@ public Action Damage_OnTake(int victim, int &attacker, int &inflictor, float &da
 	{
 		return Damage_ZombieHit(victim, attacker, weapon, damagecustom);
 	}
-	if (IsZombie(victim) && Damage_IsSentry(inflictor) && !(damagetype & DMG_PREVENT_PHYSICS_FORCE))
+	if (!IsZombie(victim))
+	{
+		return Plugin_Continue;
+	}
+	Action result = Plugin_Continue;
+	if (IsFakeClient(victim) && IsPlaying(attacker) && IsFakeClient(attacker) && IsHuman(attacker) && BotMove_Takes() < 1.0)
+	{
+		damage *= BotMove_Takes();
+		result = Plugin_Changed;
+	}
+	if (Damage_IsSentry(inflictor) && !(damagetype & DMG_PREVENT_PHYSICS_FORCE))
 	{
 		damagetype |= DMG_PREVENT_PHYSICS_FORCE;	// Sentries do not push zombies away
-		return Plugin_Changed;
+		result = Plugin_Changed;
 	}
-	return Plugin_Continue;
+	return result;
 }
 
 static Action Damage_ZombieHit(int victim, int attacker, int weapon, int damagecustom)

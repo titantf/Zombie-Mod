@@ -57,7 +57,7 @@ The first start writes these to `cfg/sourcemod/zombiemod.cfg`.
 | `zm_respawn_near_bots` | `1.0` | The same chance for zombie bots, alphas too. With `zm_bots` they come back a short walk away, out of sight of every human. |
 | `zm_bot_fighters` | `1` | Zombie bots only play classes that run at the humans (no Engineer, Medic, Sniper or Spy). |
 | `zm_bots` | `1` | Human bots spread out over the classes, build and hold one place together, and zombie bots hunt them. 0: TF2's own bots. |
-| `zm_bot_balance` | `1` | Zombie bots push harder while the humans have it easy and after a round they won, and less in the other case. Starts new on every map. |
+| `zm_bot_balance` | `1` | Zombie bots push harder while the humans have it easy and after a round they won, and less in the other case. They come back sooner and closer, and hits by bots and their sentries hurt them less. Hits by real players always count in full. Starts new on every map. |
 | `zm_bot_engineers` | `3` | Most Engineers among the humans that bots fill up to. Never more than `zm_max_sentries`. |
 | `zm_last_human` | `1` | Make the last human stronger. |
 | `zm_outline` | `2` | Show humans through walls. 0: never, 1: the last human only, 2: every human who is not cloaked or disguised. |
@@ -88,9 +88,9 @@ Bots walk on the map's navigation mesh (`maps/<map>.nav`). TF2 has one for most 
 
 When the zombies are let loose:
 
-- **Humans stay together.** Every bot that fights has its own post in sight of the middle of the place. It steps back from a zombie that comes close, gets health or ammo when it runs low, and returns to its post. Medics and Engineers stay near. When most real players move somewhere else, the bots move with them.
-- **Zombies hunt.** Zombie bots take the shortest way to the nearest human they can know about, not to Spies who are cloaked or disguised. One in three takes another way than the rest. They gather around the corner and attack together, instead of one by one. Sentries close by are attacked first. Where a bot gets stuck, the others look for another way.
-- **Both sides get a chance.** After a round the humans won, zombie bots come back sooner and closer. After one the zombies won, they wait longer, and some humans that turn into zombies start outside the group.
+- **Humans stay together.** Every bot that fights has its own post in sight of the middle of the place. Heavies, Soldiers and Demomen stand where the zombies come in, Pyros next to the sentries and Snipers at the back. A marked bot goes to a dispenser. When two in five of them are gone and zombies stand in the place, the others fall back to another one together, and the last one keeps running. It steps back from a zombie that comes close, gets health or ammo when it runs low, and returns to its post. Medics and Engineers stay near. When most real players move somewhere else, the bots move with them.
+- **Zombies hunt.** Zombie bots take the shortest way to the nearest human they can know about, not to Spies who are cloaked or disguised. One in three takes another way than the rest. They gather around the corner and attack together, instead of one by one. Alphas lead. Sentries close by are attacked first. Where a bot gets stuck, the others look for another way.
+- **Both sides get a chance.** While the humans have it easy, and after a round they won, zombie bots come back sooner and closer, and hits by bots and their sentries hurt them less. Hits by real players always count in full. After one the zombies won, they wait longer, and some humans that turn into zombies start outside the group.
 
 On a map without a navigation mesh bots cannot walk. They still spread out over the classes, and nothing breaks. The server log says which classes were picked, where the place is, what was built, how long the humans lasted and how many stayed at the place.
 

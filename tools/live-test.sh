@@ -2,14 +2,14 @@
 # Plays Zombie Mod with bots on a real, empty TF2 server and keeps the log.
 # .github/workflows/live-test.yml runs it as root on a throwaway GitHub-hosted runner.
 #
-#   live-test.sh <map> <bots> <rounds> <zm_bots> <out dir>
+#   live-test.sh <map> <bots> <rounds> <zm_bots> <out dir> [times faster than real time]
 #
 # It passes when the rounds were played, the server is still there and SourceMod logged no error. With zm_bots 1 on a
 # map with a navigation mesh, sentries must stand at the end of every setup too.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && $(id -u) == 0 && ! -e /srv/tf2 ]] || { echo "only as root on a fresh GitHub-hosted runner"; exit 2; }
-MAP=$1 BOTS=$2 ROUNDS=$3 SMART=$4 OUT=$5
-[[ $MAP =~ ^[A-Za-z0-9_-]+$ && $BOTS$ROUNDS$SMART =~ ^[0-9]+$ ]] || { echo "bad input"; exit 2; }
+MAP=$1 BOTS=$2 ROUNDS=$3 SMART=$4 OUT=$5 SPEED=${6:-1}
+[[ $MAP =~ ^[A-Za-z0-9_-]+$ && $BOTS$ROUNDS$SMART =~ ^[0-9]+$ && $SPEED =~ ^[1-4]$ ]] || { echo "bad input"; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=/srv/tf2 SRV=/srv/tf2/server TF=/srv/tf2/server/tf
 SM=$TF/addons/sourcemod
@@ -88,6 +88,8 @@ send 'tf_bot_add 1 heavyweapons blue noquota "Stand-in"'
 players() { tr -d '\r' <$LOG | awk 'NF >= 7 && $1 ~ /^[0-9.]+$/ && $6 ~ /^[0-9.]+$/ { n = $7 } END { print n + 0 }'; }
 end=$((SECONDS + 90))
 until (($(players) >= BOTS / 2)); do ((SECONDS < end)) || die "only $(players) of $BOTS bots joined"; send stats; sleep 5; done
+# The server is idle most of the time, so the game can run faster
+((SPEED == 1)) || { send "sv_cheats 1"; send "host_timescale $SPEED"; }
 end=$((SECONDS + ROUNDS * 540 + 120))
 while (($(rounds) < ROUNDS)); do
 	alive || die "the server crashed"

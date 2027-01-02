@@ -8,6 +8,14 @@
 #define BOTS_MAX_POSTS 64
 #define BOTS_FOLLOW_AFTER 10			// Seconds between two looks at where the real players went
 #define BOTS_MAX_SPOTS 6			// Sentry spots, when there is no sentry limit
+#define BOTS_FALL_BACK 2			// How often in a round the human bots give up a place
+#define BOTS_FALL_BACK_AFTER 20		// Seconds they hold one at least
+
+// Who gets a post first. The front looks at the way the zombies come.
+static const TFClassType g_PostOrder[] =
+{
+	TFClass_Heavy, TFClass_Pyro, TFClass_Sniper, TFClass_Soldier, TFClass_DemoMan, TFClass_Scout, TFClass_Spy
+};
 
 static const TFClassType g_Classes[] =
 {
@@ -26,6 +34,11 @@ static float g_fHalfGone;
 static int g_iFollow;				// Seconds since the last look at the real players
 static float g_fTogether;			// Sum over the seconds: share of the human bots at the place
 static int g_iTogether;
+static float g_fSpots[BOTS_MAX_SPOTS + 1][3];	// Where the sentries of this place go
+static int g_iSpots;
+static int g_iHolders;				// Human bots when they came to this place
+static int g_iHeld;					// Seconds since then
+static int g_iFallBacks;
 
 void Bots_OnMapStart()
 {
@@ -50,6 +63,8 @@ void Bots_OnMapStart()
 void Bots_Clear()
 {
 	g_bHold = false;
+	g_iSpots = 0;
+	g_iFallBacks = 0;
 	BotMove_Clear();
 	if (g_hHints == null)
 	{
@@ -303,12 +318,10 @@ static bool Bots_FindPlayers(float place[3])
 	return most > 0;
 }
 
-// Chooses the place to hold and puts the building spots into it.
-static bool Bots_Hold(bool near, const float place[3])
+// The best of some random places.
+static int Bots_Choose(bool near, const float place[3], int &ways)
 {
-	float began = GetEngineTime();
 	int hold = NAV_NONE;
-	int ways;
 	float best = NAV_FAR;
 	for (int tries = 0, rated = 0; tries < BOTS_SAMPLES * 10 && rated < BOTS_SAMPLES; tries++)
 	{
@@ -327,6 +340,15 @@ static bool Bots_Hold(bool near, const float place[3])
 			ways = entrances;
 		}
 	}
+	return hold;
+}
+
+// Chooses the place to hold and puts the building spots into it.
+static bool Bots_Hold(bool near, const float place[3])
+{
+	float began = GetEngineTime();
+	int ways;
+	int hold = Bots_Choose(near, place, ways);
 	if (hold == NAV_NONE && near)
 	{
 		hold = Nav_Nearest(place);
@@ -453,26 +475,26 @@ static int Bots_PlaceHints(int hold)
 	{
 		wanted = BOTS_MAX_SPOTS;
 	}
-	float spots[BOTS_MAX_SPOTS + 1][3];
 	int count;
 	while (count < wanted)
 	{
 		float origin[3], angles[3];
-		int spot = Bots_NextSpot(hold, spots, count, origin);
+		int spot = Bots_NextSpot(hold, g_fSpots, count, origin);
 		if (spot == NAV_NONE)
 		{
 			break;
 		}
 		Bots_FaceZombies(spot, origin, angles);
 		Bots_AddHint("bot_hint_sentrygun", origin, angles);
-		spots[count++] = origin;
+		g_fSpots[count++] = origin;
 	}
+	g_iSpots = count;
 	if (count == 0)
 	{
 		return 0;
 	}
 	float arrival[3], back[3];
-	int area = Bots_NextSpot(hold, spots, count, arrival);
+	int area = Bots_NextSpot(hold, g_fSpots, count, arrival);
 	if (area != NAV_NONE)
 	{
 		Bots_FaceZombies(area, arrival, back);
@@ -518,7 +540,8 @@ static int Bots_NextSpot(int hold, const float spots[BOTS_MAX_SPOTS + 1][3], int
 }
 
 // Every human bot that fights gets its own place to stand: in sight of the middle, and when
-// there are too few of those, anywhere in the place.
+// there are too few of those, anywhere in the place. Heavies, Soldiers and Demomen stand where the zombies
+// come in, Pyros next to the sentries and Snipers at the back.
 static int Bots_GivePosts(int hold)
 {
 	float posts[BOTS_MAX_POSTS][3];
@@ -532,17 +555,66 @@ static int Bots_GivePosts(int hold)
 	{
 		count = Bots_FindPosts(hold, posts, count, BOTS_HOLD_REACH, false);
 	}
-	int given;
-	for (int client = 1; client <= MaxClients && given < count; client++)
+	float walk[BOTS_MAX_POSTS];
+	for (int i = 0; i < count; i++)
 	{
-		if (BotMove_WantsPost(client))
+		int area = Nav_Nearest(posts[i]);
+		walk[i] = area == NAV_NONE ? 0.0 : Nav_Cost(NavField_Zombies, area);
+	}
+	int given;
+	for (int i = 0; i < sizeof(g_PostOrder); i++)
+	{
+		for (int client = 1; client <= MaxClients && given < count; client++)
 		{
-			int pick = GetRandomInt(given, count - 1);
+			if (!BotMove_WantsPost(client) || GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") != view_as<int>(g_PostOrder[i]))
+			{
+				continue;
+			}
+			int pick = given;
+			float best = NAV_FAR;
+			for (int j = given; j < count; j++)
+			{
+				float score = Bots_RatePost(g_PostOrder[i], posts[j], walk[j]);
+				if (score < best)
+				{
+					best = score;
+					pick = j;
+				}
+			}
 			BotMove_SetPost(client, posts[pick]);
-			posts[pick] = posts[given++];
+			posts[pick] = posts[given];
+			walk[pick] = walk[given++];
 		}
 	}
 	return given;
+}
+
+// Lower is better for this class.
+static float Bots_RatePost(TFClassType class, const float post[3], float walk)
+{
+	walk = walk > 50000.0 ? 50000.0 : walk;
+	switch (class)
+	{
+		case TFClass_Heavy, TFClass_Soldier, TFClass_DemoMan:
+		{
+			return walk + GetRandomFloat(0.0, 150.0);
+		}
+		case TFClass_Sniper:
+		{
+			return GetRandomFloat(0.0, 150.0) - walk;
+		}
+		case TFClass_Pyro:
+		{
+			float closest = 2000.0;
+			for (int i = 0; i < g_iSpots; i++)
+			{
+				float distance = GetVectorDistance(post, g_fSpots[i]);
+				closest = distance < closest ? distance : closest;
+			}
+			return closest + GetRandomFloat(0.0, 100.0);
+		}
+	}
+	return GetRandomFloat(0.0, 1000.0);
 }
 
 // A big area has room for several posts.
@@ -676,6 +748,8 @@ void Bots_OnRelease()
 	g_fTogether = 0.0;
 	g_iTogether = 0;
 	g_iFollow = 0;
+	g_iHolders = 0;
+	g_iHeld = 0;
 	if (g_bMesh)
 	{
 		BotMove_Start();
@@ -741,6 +815,11 @@ void Bots_OnTick()
 	}
 	g_fTogether += float(there) / float(humans);
 	g_iTogether++;
+	g_iHolders = humans > g_iHolders ? humans : g_iHolders;
+	if (++g_iHeld > BOTS_FALL_BACK_AFTER && humans >= 3 && humans * 5 <= g_iHolders * 3 && g_iFallBacks < BOTS_FALL_BACK)
+	{
+		Bots_FallBack(humans);
+	}
 	if (++g_iFollow >= BOTS_FOLLOW_AFTER)
 	{
 		g_iFollow = 0;
@@ -761,14 +840,79 @@ static void Bots_FollowPlayers()
 	{
 		return;
 	}
+	int posts = Bots_MoveTo(area);
+	LogMessage("Bots: the real players moved, so the place to hold is now %.0f %.0f %.0f with %d posts.", g_fHold[0], g_fHold[1],
+		g_fHold[2], posts);
+}
+
+// The buildings stay where they are. Returns the number of posts.
+static int Bots_MoveTo(int area)
+{
 	Nav_Center(area, g_fHold);
+	g_iSpots = 0;
+	g_iHolders = 0;
+	g_iHeld = 0;
 	int start[1];
 	start[0] = area;
 	Nav_Flood(NavField_Near, start, 1, BOTS_HOLD_REACH);
 	BotMove_SetHome(area);
-	int posts = Bots_GivePosts(area);
-	LogMessage("Bots: the real players moved, so the place to hold is now %.0f %.0f %.0f with %d posts.", g_fHold[0], g_fHold[1],
-		g_fHold[2], posts);
+	return Bots_GivePosts(area);
+}
+
+// Two in five of the human bots are gone and zombies stand in the place: the others leave it together.
+static void Bots_FallBack(int humans)
+{
+	int starts[MAXPLAYERS + 1], ends[MAXPLAYERS + 1];
+	int from, to, inside;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!IsPlaying(client) || !IsPlayerAlive(client))
+		{
+			continue;
+		}
+		if (IsHuman(client) && !IsFakeClient(client))
+		{
+			return;			// The bots stay with the real players
+		}
+		float origin[3];
+		GetClientAbsOrigin(client, origin);
+		int area = Nav_Nearest(origin);
+		if (IsZombie(client))
+		{
+			inside += GetVectorDistance(origin, g_fHold) < BOTS_HOLD_REACH ? 1 : 0;
+		}
+		if (area != NAV_NONE)
+		{
+			if (IsZombie(client))
+			{
+				ends[to++] = area;
+			}
+			else
+			{
+				starts[from++] = area;
+			}
+		}
+	}
+	if (inside < 2 || from == 0 || to == 0)
+	{
+		return;
+	}
+	// From here on both are measured from where everyone is now. The next setup measures the spawns again.
+	Nav_Flood(NavField_Humans, starts, from);
+	Nav_Flood(NavField_Zombies, ends, to);
+	g_fLastHold = g_fHold;
+	g_iFallBacks++;
+	int ways;
+	int area = Bots_Choose(false, NULL_VECTOR, ways);
+	if (area == NAV_NONE)
+	{
+		g_iHeld = 0;
+		return;
+	}
+	float walk = Nav_Cost(NavField_Humans, area);
+	int posts = Bots_MoveTo(area);
+	LogMessage("Bots: the place is overrun, so the last %d go to %.0f %.0f %.0f together, a walk of %.0f units. %d ways in, %d posts.", humans,
+		g_fHold[0], g_fHold[1], g_fHold[2], walk, ways, posts);
 }
 
 void Bots_OnEnd(int survivors)

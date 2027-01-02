@@ -84,7 +84,7 @@ static bool Infect_Change(int client, bool away)
 		SetEntityFlags(client, GetEntityFlags(client) | FL_DUCKING);
 	}
 	// A bot that turns among the humans gets the next ones at once. When that is too much, some start outside.
-	bool outside = IsFakeClient(client) && GetRandomFloat() < BotMove_Push() * -0.25 && BotMove_FindAmbush(client, origin);
+	bool outside = IsFakeClient(client) && GetRandomFloat() < BotMove_PushBack() * -0.25 && BotMove_FindAmbush(client, origin);
 	if (outside)
 	{
 		velocity = NULL_VECTOR;

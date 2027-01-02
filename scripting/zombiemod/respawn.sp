@@ -90,7 +90,7 @@ public bool Trace_NotSelf(int entity, int mask, any self)
 float Respawn_Wait(int client)
 {
 	float wait = g_cvRespawnTime.FloatValue;
-	int push = IsFakeClient(client) ? BotMove_Push() : 0;
+	int push = IsFakeClient(client) ? BotMove_PushBack() : 0;
 	wait -= push > 0 ? push * 1.0 : push * 2.5;
 	return wait > 1.0 ? wait : 1.0;
 }
